@@ -1,7 +1,7 @@
 // Pro license: checks a Gumroad license key and remembers the result in chrome.storage.
 // Checking happens only when you activate, then about once a week (works offline in between).
 
-import { GUMROAD_PRODUCT_ID, MAX_ACTIVATIONS } from "./config.js";
+import { GUMROAD_PRODUCT_ID, MAX_ACTIVATIONS, PERSONAL_FULL } from "./config.js";
 
 const VERIFY_URL = "https://api.gumroad.com/v2/licenses/verify";
 const RECHECK_MS = 7 * 24 * 3600 * 1000;
@@ -37,6 +37,7 @@ export async function getLicense() {
 }
 
 export async function isPro() {
+  if (PERSONAL_FULL) return true;
   const lic = await getLicense();
   return !!lic?.active;
 }

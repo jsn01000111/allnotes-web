@@ -10,5 +10,11 @@ export const GUMROAD_PRODUCT_ID = "";
 export const BUY_URL = "";
 export const PRICE_LABEL = "";
 
+/**
+ * Personal build for the developer: true unlocks every Pro feature without a license.
+ * Keep it false in anything you publish or upload (the Web Store zip, GitHub).
+ */
+export const PERSONAL_FULL = false;
+
 /** One key works on this many Chrome profiles/computers (each activation counts one use on Gumroad). */
 export const MAX_ACTIVATIONS = 5;

@@ -3,7 +3,7 @@
 // so nothing is lost even if All Notes isn't open.
 
 import { activate, getLicense, isPro, recheck, removeLicense } from "./license.js";
-import { BUY_URL, GUMROAD_PRODUCT_ID, PRICE_LABEL } from "./config.js";
+import { BUY_URL, GUMROAD_PRODUCT_ID, PERSONAL_FULL, PRICE_LABEL } from "./config.js";
 
 const DEFAULT_APP_URL = "https://jsn01000111.github.io/allnotes-web/";
 /** Clips only Pro can make: all tabs, full article, screenshots, and adding to an existing note. */
@@ -102,7 +102,8 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       reply({
         pending: (await getQueue()).length,
         ...(await settings()),
-        pro: !!lic?.active,
+        pro: PERSONAL_FULL || !!lic?.active,
+        personal: PERSONAL_FULL,
         license: lic ? { email: lic.email, active: lic.active, problem: lic.problem || null, key: lic.key.slice(0, 4) + "…" + lic.key.slice(-4) } : null,
         proForSale: !!GUMROAD_PRODUCT_ID,
         buyUrl: BUY_URL,

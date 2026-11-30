@@ -157,7 +157,9 @@ function fillTargets() {
 function renderLicenseBox() {
   const box = $("licenseBox");
   const lic = status.license;
-  if (lic?.active) {
+  if (status.personal) {
+    box.innerHTML = `<b>⭐ Full version (personal build)</b><div class="muted small">Every Pro feature is on. Not for sharing.</div>`;
+  } else if (lic?.active) {
     box.innerHTML = `<b>⭐ Pro is active</b><div class="muted small">${lic.email ? escapeHtml(lic.email) + " · " : ""}key ${escapeHtml(lic.key)}</div>
       <button id="removeLicense" class="link">Remove license from this computer</button>`;
     $("removeLicense").onclick = async () => {
