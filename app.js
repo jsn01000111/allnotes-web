@@ -541,33 +541,267 @@ function checklistEditor(box, n, save) {
 
 // ---------- Code ----------
 function codeEditor(box, n, save) {
+  const prefs = (() => { try { return JSON.parse(localStorage.getItem("codePrefs") || "{}"); } catch { return {}; } })();
+  let wrap = !!prefs.wrap, size = prefs.size || 13, full = false;
+  const savePrefs = () => { try { localStorage.setItem("codePrefs", JSON.stringify({ wrap, size })); } catch { /* private mode */ } };
   box.innerHTML = `
-    <div class="row">
+    <div class="code-tools">
       <select data-lang><option value="">Language…</option>${CODE_LANGUAGES.map((l) =>
         `<option ${l.toLowerCase() === (n.language || "").toLowerCase() ? "selected" : ""}>${l}</option>`).join("")}</select>
       <span class="grow"></span>
-      <button data-paste>📋 Paste</button><button data-copy>⧉ Copy all</button>
+      <button data-paste title="Paste">📋 Paste</button>
+      <button data-copy title="Copy all">⧉ Copy all</button>
+      <button class="icon" data-more title="More">⋮</button>
     </div>
-    <textarea class="code body" spellcheck="false" placeholder="// write or paste code here" rows="18"></textarea>`;
-  const ta = $("textarea", box);
+    <div class="code-wrap">
+      <div class="code-gutter" aria-hidden="true"></div>
+      <div class="code-area">
+        <pre class="code-hl" aria-hidden="true"></pre>
+        <textarea class="code-input" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="Type or paste code here…"></textarea>
+      </div>
+      <button class="code-exit" data-exitfull title="Exit full screen (Esc)">✕</button>
+    </div>
+    <div class="small muted code-status"></div>`;
+  const ta = $(".code-input", box), hl = $(".code-hl", box), gutter = $(".code-gutter", box), wrapEl = $(".code-wrap", box);
   ta.value = n.content || "";
-  ta.oninput = () => { n.content = ta.value; save(); };
+
+  const apply = () => {
+    wrapEl.classList.toggle("wrap", wrap);
+    wrapEl.classList.toggle("full", full);
+    wrapEl.style.setProperty("--code-size", size + "px");
+  };
+  const render = () => {
+    const text = ta.value;
+    hl.innerHTML = highlightCode(text, n.language || "") + "\n";
+    const lines = text.split("\n").length;
+    if (gutter.childElementCount !== lines) gutter.textContent = Array.from({ length: lines }, (_, i) => i + 1).join("\n");
+    gutter.style.display = wrap ? "none" : "";
+    $(".code-status", box).textContent = `${lines} ${lines === 1 ? "line" : "lines"} · ${text.length.toLocaleString()} characters`;
+    syncScroll();
+  };
+  const syncScroll = () => {
+    hl.scrollTop = ta.scrollTop; hl.scrollLeft = ta.scrollLeft;
+    gutter.scrollTop = ta.scrollTop;
+  };
+  const changed = () => { n.content = ta.value; save(); render(); };
+  ta.oninput = changed;
+  ta.onscroll = syncScroll;
   ta.onkeydown = (e) => {
+    if (e.key === "Escape" && full) { e.stopPropagation(); full = false; apply(); return; }
     if (e.key === "Tab") {
       e.preventDefault();
-      ta.setRangeText("  ", ta.selectionStart, ta.selectionEnd, "end");
-      ta.oninput();
+      const s = ta.selectionStart, en = ta.selectionEnd, v = ta.value;
+      if (s !== en && v.slice(s, en).includes("\n")) {
+        // Indent or (with Shift) outdent every selected line.
+        const ls = v.lastIndexOf("\n", s - 1) + 1;
+        const block = v.slice(ls, en);
+        const out = e.shiftKey ? block.replace(/^( {1,2}|\t)/gm, "") : block.replace(/^/gm, "  ");
+        ta.setRangeText(out, ls, en, "select");
+      } else if (e.shiftKey) {
+        const ls = v.lastIndexOf("\n", s - 1) + 1;
+        if (v.startsWith("  ", ls)) ta.setRangeText("", ls, ls + 2, "end");
+      } else {
+        ta.setRangeText("  ", s, en, "end");
+      }
+      changed();
+    } else if (e.key === "Enter" && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
+      // Keep the indentation of the line above (and indent after { or :).
+      e.preventDefault();
+      const s = ta.selectionStart, v = ta.value;
+      const line = v.slice(v.lastIndexOf("\n", s - 1) + 1, s);
+      let indent = /^[ \t]*/.exec(line)[0];
+      if (/[{[(:]\s*$/.test(line)) indent += "  ";
+      ta.setRangeText("\n" + indent, s, ta.selectionEnd, "end");
+      changed();
     }
   };
-  $("[data-lang]", box).onchange = (e) => { n.language = e.target.value; saveNote(n); };
+  const setLang = (l) => {
+    n.language = l;
+    $("[data-lang]", box).value = l;
+    saveNote(n);
+    render();
+  };
+  $("[data-lang]", box).onchange = (e) => setLang(e.target.value);
+  $("[data-exitfull]", box).onclick = () => { full = false; apply(); };
   $("[data-copy]", box).onclick = async () => { await navigator.clipboard.writeText(ta.value); toast("Code copied"); };
   $("[data-paste]", box).onclick = async () => {
     try {
       const t = await navigator.clipboard.readText();
       ta.setRangeText(t, ta.selectionStart, ta.selectionEnd, "end");
-      ta.oninput();
+      changed();
+      if (!n.language) { const g = detectLanguage(ta.value); if (g) { setLang(g); toast("Looks like " + g); } }
     } catch { toast("Paste with Ctrl+V (the browser blocked the button)"); }
   };
+  ta.addEventListener("paste", () => setTimeout(() => {
+    if (!n.language) { const g = detectLanguage(ta.value); if (g) { setLang(g); toast("Looks like " + g); } }
+  }, 0));
+  $("[data-more]", box).onclick = (e) => popMenu(e.currentTarget, [
+    { label: (wrap ? "✓ " : "") + "Wrap long lines", run: () => { wrap = !wrap; savePrefs(); apply(); render(); } },
+    { label: "A+ Bigger text", run: () => { size = Math.min(24, size + 1); savePrefs(); apply(); } },
+    { label: "A− Smaller text", run: () => { size = Math.max(9, size - 1); savePrefs(); apply(); } },
+    { label: (full ? "✓ " : "") + "Full screen", run: () => { full = !full; apply(); ta.focus(); } },
+    { label: "🔎 Detect language", run: () => {
+      const g = detectLanguage(ta.value);
+      if (g) { setLang(g); toast("Looks like " + g); } else toast("Couldn't tell. Pick it from the list.");
+    } },
+    { label: "📂 Open code file…", run: () => {
+      const inp = Object.assign(document.createElement("input"), { type: "file" });
+      inp.onchange = async () => {
+        const f = inp.files[0];
+        if (!f) return;
+        if (f.size > 2_000_000) return toast("That file is too big for a code note (2 MB max)");
+        if (ta.value.trim() && !confirm(`Replace the code with ${f.name}?`)) return;
+        ta.value = await f.text();
+        if (!n.title) { n.title = f.name; const t = $(".ed-body .title"); if (t) t.value = f.name; }
+        changed();
+        setLang(languageForFileName(f.name) || detectLanguage(ta.value) || n.language || "");
+      };
+      inp.click();
+    } },
+    { label: "💾 Save as file…", run: () => {
+      const ext = extensionFor(n.language);
+      const base = (n.title || "code").replace(/[\\/:*?"<>|]+/g, "_").replace(new RegExp("\\." + ext + "$", "i"), "");
+      const url = URL.createObjectURL(new Blob([ta.value], { type: "text/plain" }));
+      Object.assign(document.createElement("a"), { href: url, download: `${base}.${ext}` }).click();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    } },
+    { label: "🗑 Clear code", danger: true, run: () => {
+      if (!ta.value || !confirm("Clear all the code in this note?")) return;
+      ta.select();
+      document.execCommand("insertText", false, ""); // keeps Ctrl+Z working
+      if (ta.value) ta.value = "";
+      changed();
+    } },
+  ]);
+  apply();
+  render();
+}
+
+// ---------- Code colors (same rules as the app) ----------
+const HL_COLORS = ["", "kw", "str", "com", "num", "attr", "fn"];
+const [KW, STR, COM, NUM, ATTR, FN] = [1, 2, 3, 4, 5, 6];
+const HL_LIMIT = 80000;
+const RX = {
+  keywords: /\b(abstract|and|as|async|await|break|case|catch|class|const|continue|def|default|del|do|elif|else|enum|export|extends|false|final|finally|for|from|fun|func|function|if|impl|implements|import|in|instanceof|interface|is|lambda|let|match|mut|new|nil|None|not|null|undefined|object|of|or|override|package|pass|private|protected|public|pub|raise|return|self|static|struct|super|switch|this|throw|throws|true|True|False|try|type|typeof|val|var|void|when|where|while|with|yield|int|float|double|long|char|boolean|bool|string|String|echo|then|fi|done|esac|end|local|require|module|SELECT|FROM|WHERE|INSERT|UPDATE|DELETE|CREATE|TABLE|VALUES|INTO|JOIN|LEFT|RIGHT|INNER|ON|GROUP|BY|ORDER|LIMIT|AND|OR|NOT|NULL|AS|SET|DROP|ALTER|INDEX|PRIMARY|KEY|DISTINCT|COUNT)\b/g,
+  number: /\b(0x[0-9a-fA-F]+|\d+(\.\d+)?[fFLl]?)\b/g,
+  string: /"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`/g,
+  call: /\b[A-Za-z_]\w*(?=\s*\()/g,
+  slashComment: /\/\/[^\n]*|\/\*[\s\S]*?\*\//g,
+  blockComment: /\/\*[\s\S]*?\*\//g,
+  hashComment: /#[^\n]*/g,
+  dashComment: /--[^\n]*/g,
+  markupComment: /<!--[\s\S]*?-->/g,
+  markupTag: /<\/?[A-Za-z][\w:.-]*|\/?>|<\?[\w-]*|\?>|<!DOCTYPE[^>]*>/gi,
+  markupAttr: /(?<=\s)[A-Za-z_:@][\w:.-]*(?=\s*=)/g,
+  entity: /&[#\w]+;/g,
+  script: /<script\b[^>]*>([\s\S]*?)<\/script>/gi,
+  style: /<style\b[^>]*>([\s\S]*?)<\/style>/gi,
+  cssProp: /(?<=[{;\s])-{0,2}[a-zA-Z][\w-]*(?=\s*:[^:{]*[;}\n])/g,
+  cssAt: /@[\w-]+/g,
+  cssHex: /#[0-9a-fA-F]{3,8}\b/g,
+  cssNum: /-?\b\d+(\.\d+)?(px|em|rem|vh|vw|%|s|ms|deg|fr|pt)?\b/g,
+  cssSelector: /^[^{}\n@/][^{}\n]*(?=\{)/gm,
+  jsonKey: /"(?:\\.|[^"\\\n])*"(?=\s*:)/g,
+  jsonLit: /\b(true|false|null)\b/g,
+  mdHeading: /^#{1,6} .*$/gm,
+  mdEmph: /\*\*[^*\n]+\*\*|__[^_\n]+__|`[^`\n]+`/g,
+  mdLink: /\[[^\]\n]*]\([^)\n]*\)/g,
+  mdList: /^\s*([-*+]|\d+\.) /gm,
+};
+
+function highlightCode(code, language) {
+  if (!code) return "";
+  if (code.length > HL_LIMIT) return esc(code);
+  const marks = new Uint8Array(code.length);
+  const paint = (re, color, start = 0, end = code.length) => {
+    if (start >= end) return;
+    const part = code.slice(start, end);
+    re.lastIndex = 0;
+    for (const m of part.matchAll(re)) marks.fill(color, start + m.index, start + m.index + m[0].length);
+  };
+  const generic = (lang, s = 0, e = code.length) => {
+    paint(RX.number, NUM, s, e);
+    paint(RX.call, FN, s, e);
+    paint(RX.keywords, KW, s, e);
+    paint(RX.string, STR, s, e);
+    if (["python", "bash", "ruby", "yaml", "r", "shell"].includes(lang)) paint(RX.hashComment, COM, s, e);
+    else if (lang === "sql" || lang === "lua") paint(RX.dashComment, COM, s, e);
+    else if (lang === "php") { paint(RX.slashComment, COM, s, e); paint(RX.hashComment, COM, s, e); }
+    else paint(RX.slashComment, COM, s, e);
+  };
+  const css = (s = 0, e = code.length) => {
+    paint(RX.cssSelector, FN, s, e);
+    paint(RX.cssNum, NUM, s, e);
+    paint(RX.cssHex, NUM, s, e);
+    paint(RX.cssProp, ATTR, s, e);
+    paint(RX.cssAt, KW, s, e);
+    paint(RX.string, STR, s, e);
+    paint(RX.blockComment, COM, s, e);
+  };
+  const markup = (isHtml) => {
+    paint(RX.markupTag, KW);
+    paint(RX.markupAttr, ATTR);
+    paint(RX.string, STR);
+    paint(RX.entity, NUM);
+    if (isHtml) {
+      for (const m of code.matchAll(RX.style)) { const s = m.index + m[0].indexOf(m[1], m[0].indexOf(">")); css(s, s + m[1].length); }
+      for (const m of code.matchAll(RX.script)) { const s = m.index + m[0].indexOf(m[1], m[0].indexOf(">")); generic("javascript", s, s + m[1].length); }
+    }
+    paint(RX.markupComment, COM);
+  };
+  const lang = (language || "").toLowerCase();
+  if (lang === "html" || lang === "php") { if (lang === "php") generic("php"); markup(true); }
+  else if (lang === "xml" || lang === "svg") markup(false);
+  else if (lang === "css") css();
+  else if (lang === "json") { paint(RX.number, NUM); paint(RX.jsonLit, KW); paint(RX.string, STR); paint(RX.jsonKey, ATTR); }
+  else if (lang === "markdown") { paint(RX.mdList, NUM); paint(RX.mdLink, ATTR); paint(RX.mdEmph, STR); paint(RX.mdHeading, KW); }
+  else generic(lang);
+  let out = "", i = 0;
+  while (i < code.length) {
+    const c = marks[i];
+    let j = i + 1;
+    while (j < code.length && marks[j] === c) j++;
+    const piece = esc(code.slice(i, j));
+    out += c ? `<span class="hl-${HL_COLORS[c]}">${piece}</span>` : piece;
+    i = j;
+  }
+  return out;
+}
+
+const CODE_EXT = { Kotlin: "kt", Java: "java", Python: "py", JavaScript: "js", TypeScript: "ts", HTML: "html", CSS: "css", XML: "xml",
+  SQL: "sql", Bash: "sh", JSON: "json", C: "c", "C++": "cpp", "C#": "cs", Go: "go", Rust: "rs", PHP: "php", Dart: "dart",
+  Swift: "swift", Ruby: "rb", Lua: "lua", YAML: "yaml", Markdown: "md" };
+const extensionFor = (lang) => Object.entries(CODE_EXT).find(([k]) => k.toLowerCase() === (lang || "").toLowerCase())?.[1] || "txt";
+function languageForFileName(name) {
+  const ext = (name.split(".").pop() || "").toLowerCase();
+  const alias = { htm: "HTML", kts: "Kotlin", mjs: "JavaScript", jsx: "JavaScript", tsx: "TypeScript", yml: "YAML", svg: "XML", h: "C", hpp: "C++", zsh: "Bash" };
+  return alias[ext] || Object.entries(CODE_EXT).find(([, v]) => v === ext)?.[0] || null;
+}
+/** Guesses the language of some code (same rules as the app). */
+function detectLanguage(code) {
+  const t = code.trimStart();
+  if (!t) return null;
+  const has = (p, i) => new RegExp(p, i ? "im" : "m").test(code);
+  if (t.startsWith("<?php")) return "PHP";
+  if (t.startsWith("<?xml") || t.startsWith("<svg")) return "XML";
+  if (has("<!DOCTYPE html|<html|<(div|span|body|head|p|a|script|style|button|img|ul|li|h[1-6])\\b", true)) return "HTML";
+  if (t.startsWith("<")) return "XML";
+  if (t.startsWith("{") || t.startsWith("[")) { try { JSON.parse(t); return "JSON"; } catch { /* not JSON */ } }
+  if (t.startsWith("#!/bin/") || t.startsWith("#!/usr/bin/env bash")) return "Bash";
+  if (has("^\\s*(SELECT|INSERT|UPDATE|CREATE|DELETE)\\b[\\s\\S]*\\b(FROM|INTO|TABLE|SET)\\b", true)) return "SQL";
+  if (has("^\\s*[.#@]?[\\w-][\\w\\s.#:>,\\[\\]=\"'()-]*\\{[^}]*\\b[\\w-]+\\s*:[^;]+;") && !has("\\b(function|const|let|var)\\b")) return "CSS";
+  if (has("^\\s*fun\\s+\\w+\\(|^\\s*(val|var)\\s+\\w+\\s*[:=]")) return "Kotlin";
+  if (has("^\\s*def\\s+\\w+\\(.*\\)\\s*:|^\\s*(from\\s+\\w+\\s+)?import\\s+\\w+\\s*$|^\\s*print\\(")) return "Python";
+  if (has("^\\s*package\\s+main|\\bfunc\\s+\\w+\\(")) return "Go";
+  if (has("\\bfn\\s+\\w+\\(|\\blet\\s+mut\\b")) return "Rust";
+  if (has("^\\s*#include\\s*<")) return has("std::|cout|class\\s+\\w+") ? "C++" : "C";
+  if (has("\\busing\\s+System|\\bnamespace\\s+\\w+")) return "C#";
+  if (has("public\\s+(static\\s+)?(class|void)|System\\.out\\.")) return "Java";
+  if (has(":\\s*(string|number|boolean)\\b|\\binterface\\s+\\w+\\s*\\{") && has("\\b(const|let|function)\\b")) return "TypeScript";
+  if (has("\\b(function|const|let|var)\\b|=>|console\\.log|document\\.")) return "JavaScript";
+  if (has("^#{1,6} \\w")) return "Markdown";
+  if (has("^\\s*[\\w-]+:\\s+\\S") && !t.includes("{")) return "YAML";
+  return null;
 }
 
 // ---------- Links ----------
@@ -588,26 +822,43 @@ function linkEditor(box, n, save) {
           <a href="${esc(normalizeUrl(l.url))}" target="_blank" rel="noopener">${esc(p?.title || normalizeUrl(l.url))}</a>
           ${p?.description ? `<div class="muted small clamp3">${esc(p.description)}</div>` : ""}
         </div>
-        <div class="col">
-          <button class="icon" data-copy title="Copy">⧉</button>
-          ${i > 0 ? `<button class="icon" data-up title="Move up">↑</button>` : ""}
-          <button class="icon" data-del title="Remove">✕</button>
-        </div>
+        <button class="icon" data-more title="More">⋮</button>
       </div>`;
     }).join("") +
+      (n.links.filter((l) => l.url).length > 1 ? `<div class="row end"><button data-copyall>⧉ Copy all links</button></div>` : "") +
       `<div class="row"><input class="grow" data-new placeholder="Paste or type a link (several at once is fine)">
        <button data-add>Add</button></div>`;
     hydrateMedia(box);
     $$(".linkcard", box).forEach((c) => {
       const real = n.links.filter((l) => l.url);
       const l = real[+c.dataset.i];
-      $("[data-copy]", c).onclick = async () => { await navigator.clipboard.writeText(normalizeUrl(l.url)); toast("Link copied"); };
-      $("[data-del]", c).onclick = () => { n.links = n.links.filter((x) => x !== l); saveNote(n); draw(); };
-      const up = $("[data-up]", c);
-      if (up) up.onclick = () => {
-        const i = n.links.indexOf(l);
-        if (i > 0) { [n.links[i - 1], n.links[i]] = [n.links[i], n.links[i - 1]]; saveNote(n); draw(); }
+      const move = (d) => {
+        const i = n.links.indexOf(l), j = i + d;
+        if (j < 0 || j >= n.links.length) return;
+        [n.links[i], n.links[j]] = [n.links[j], n.links[i]];
+        saveNote(n); draw();
       };
+      const idx = real.indexOf(l);
+      $("[data-more]", c).onclick = (e) => popMenu(e.currentTarget, [
+        { label: "↗ Open", run: () => open(normalizeUrl(l.url), "_blank", "noopener") },
+        { label: "⧉ Copy link", run: async () => { await navigator.clipboard.writeText(normalizeUrl(l.url)); toast("Link copied"); } },
+        { label: "✏️ Edit link", run: () => {
+          const v = prompt("Link", l.url);
+          if (v == null || !v.trim()) return;
+          const u = findUrls(v)[0] || v.trim();
+          if (u !== l.url) { l.url = u; delete l.preview; saveNote(n); draw(); }
+        } },
+        ...(idx > 0 ? [{ label: "↑ Move up", run: () => move(-1) }] : []),
+        ...(idx < real.length - 1 ? [{ label: "↓ Move down", run: () => move(1) }] : []),
+        { label: "✕ Remove", danger: true, run: () => {
+          if (!confirm("Remove this link from the note?")) return;
+          n.links = n.links.filter((x) => x !== l); saveNote(n); draw();
+        } },
+      ]);
+    });
+    $("[data-copyall]", box)?.addEventListener("click", async () => {
+      await navigator.clipboard.writeText(n.links.filter((l) => l.url).map((l) => normalizeUrl(l.url)).join("\n"));
+      toast("All links copied");
     });
     const input = $("[data-new]", box);
     const add = () => {
@@ -633,51 +884,109 @@ function extOf(name, mime) {
   if (m) return m[1].toLowerCase();
   return (mime || "").split("/")[1]?.split(/[;+]/)[0] || "bin";
 }
+
+/** A small ⋮ menu next to `anchor`. items: [{label, danger?, run}] */
+function popMenu(anchor, items) {
+  document.querySelector(".popmenu")?.remove();
+  const m = document.createElement("div");
+  m.className = "popmenu";
+  m.innerHTML = items.map((it, i) => `<button data-i="${i}" class="${it.danger ? "danger" : ""}">${esc(it.label)}</button>`).join("");
+  document.body.appendChild(m);
+  const r = anchor.getBoundingClientRect();
+  const w = m.offsetWidth, h = m.offsetHeight;
+  m.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + "px";
+  m.style.top = (r.bottom + h + 8 > innerHeight ? Math.max(8, r.top - h - 4) : r.bottom + 4) + "px";
+  const close = () => { m.remove(); document.removeEventListener("pointerdown", outside, true); };
+  const outside = (e) => { if (!m.contains(e.target)) close(); };
+  setTimeout(() => document.addEventListener("pointerdown", outside, true), 0);
+  m.onclick = (e) => {
+    const b = e.target.closest("[data-i]");
+    if (!b) return;
+    close();
+    items[+b.dataset.i].run();
+  };
+}
+
+const trackTitle = (a) => (a.name || a.fileName).replace(/\.[a-z0-9]{1,5}$/i, "");
+
+async function downloadAttachment(a) {
+  const url = await mediaUrl(a.fileName);
+  if (!url) return toast("File missing");
+  Object.assign(document.createElement("a"), { href: url, download: a.name || a.fileName }).click();
+}
+
+/** The ⋮ menu every photo, video, song and file has (like the app). */
+function attachmentMenu(anchor, n, a, redraw, extra = []) {
+  const list = n.attachments;
+  const i = list.indexOf(a);
+  const move = async (to) => {
+    list.splice(i, 1);
+    list.splice(to, 0, a);
+    await saveNote(n);
+    redraw();
+  };
+  popMenu(anchor, [
+    ...extra,
+    { label: "⬇ Download", run: () => downloadAttachment(a) },
+    { label: "↗ Open in new tab", run: async () => { const u = await mediaUrl(a.fileName); if (u) open(u, "_blank"); } },
+    { label: "✏️ Rename", run: async () => {
+      const v = prompt("Name", trackTitle(a));
+      if (v == null || !v.trim()) return;
+      const ext = /\.[a-z0-9]{1,5}$/i.exec(a.name || "")?.[0] || "";
+      a.name = v.trim() + (v.trim().toLowerCase().endsWith(ext.toLowerCase()) ? "" : ext);
+      await saveNote(n);
+      redraw();
+      Player.refreshTitles(n);
+    } },
+    ...(i > 0 ? [{ label: "↑ Move up", run: () => move(i - 1) }, { label: "⤒ Move to top", run: () => move(0) }] : []),
+    ...(i < list.length - 1 ? [{ label: "↓ Move down", run: () => move(i + 1) }] : []),
+    { label: "🗑 Delete", danger: true, run: async () => {
+      if (!confirm(`Delete “${a.name || a.fileName}”? It is removed from All Notes in this browser.`)) return;
+      n.attachments = n.attachments.filter((x) => x !== a);
+      Player.fileRemoved(a.fileName);
+      await saveNote(n);
+      await cleanupMedia();
+      redraw();
+    } },
+  ]);
+}
+
+async function addFiles(n, files) {
+  for (const f of files) {
+    const fileName = `${uuid()}.${extOf(f.name, f.type)}`;
+    await dbPut("media", { blob: f, mime: f.type }, fileName);
+    n.attachments.push({ fileName, name: f.name, mime: f.type || "application/octet-stream" });
+  }
+  await saveNote(n);
+}
+
 function mediaEditor(box, n, save) {
   n.attachments = n.attachments || [];
+  if (n.type === "AUDIO") return audioEditor(box, n, save);
   const draw = () => {
     const items = n.attachments;
     const grid = n.type === "IMAGE";
     box.innerHTML = `
       <label class="btn">＋ Add ${TYPES[n.type].label.toLowerCase()}
         <input type="file" multiple accept="${ACCEPT[n.type]}" hidden></label>
+      ${items.length ? "" : `<p class="muted">${n.type === "IMAGE" ? "No photos yet. Add some and they show as a gallery." : n.type === "VIDEO" ? "No videos yet. They play right here in the note." : "No files yet."}</p>`}
       <div class="${grid ? "gallery" : "files"}">
         ${items.map((a, i) => {
           const isImg = a.mime?.startsWith("image/"), isVid = a.mime?.startsWith("video/"), isAud = a.mime?.startsWith("audio/");
           const view = isImg ? `<img data-media="${esc(a.fileName)}" alt="${esc(a.name)}" data-view="${i}">`
-            : isVid ? `<video data-media="${esc(a.fileName)}" controls preload="metadata"></video>`
+            : isVid ? `<video data-media="${esc(a.fileName)}" controls preload="metadata" playsinline></video>`
             : isAud ? `<audio data-media="${esc(a.fileName)}" controls preload="metadata"></audio>` : `<span class="fileicon">📄</span>`;
           return `<div class="mitem" data-i="${i}">${view}
-            <div class="mrow"><span class="grow small">${esc(a.name)}</span>
-              <button class="icon" data-dl title="Download">⬇</button>
-              <button class="icon" data-del title="Delete">🗑</button></div></div>`;
+            <div class="mrow"><span class="grow small mname">${esc(a.name || a.fileName)}</span>
+              <button class="icon" data-more title="More">⋮</button></div></div>`;
         }).join("")}
       </div>`;
     hydrateMedia(box);
-    $("input[type=file]", box).onchange = async (e) => {
-      for (const f of e.target.files) {
-        const fileName = `${uuid()}.${extOf(f.name, f.type)}`;
-        await dbPut("media", { blob: f, mime: f.type }, fileName);
-        n.attachments.push({ fileName, name: f.name, mime: f.type || "application/octet-stream" });
-      }
-      await saveNote(n);
-      draw();
-    };
+    $("input[type=file]", box).onchange = async (e) => { await addFiles(n, e.target.files); draw(); };
     $$(".mitem", box).forEach((el) => {
       const a = n.attachments[+el.dataset.i];
-      $("[data-dl]", el).onclick = async () => {
-        const url = await mediaUrl(a.fileName);
-        if (!url) return toast("File missing");
-        const link = Object.assign(document.createElement("a"), { href: url, download: a.name || a.fileName });
-        link.click();
-      };
-      $("[data-del]", el).onclick = async () => {
-        if (!confirm(`Delete “${a.name}”?`)) return;
-        n.attachments = n.attachments.filter((x) => x !== a);
-        await saveNote(n);
-        await cleanupMedia();
-        draw();
-      };
+      $("[data-more]", el).onclick = (e) => attachmentMenu(e.currentTarget, n, a, draw,
+        a.mime?.startsWith("image/") ? [{ label: "🔍 View full screen", run: () => openViewer(n, +el.dataset.i) }] : []);
       const img = $("img[data-view]", el);
       if (img) img.onclick = () => openViewer(n, +el.dataset.i);
     });
@@ -685,6 +994,321 @@ function mediaEditor(box, n, save) {
     box.appendChild(desc);
     descriptionField(desc, n, save);
   };
+  draw();
+}
+
+// ---------- Audio: one player for the whole page, like the app ----------
+
+const fmtMs = (s) => {
+  if (!isFinite(s) || s < 0) s = 0;
+  s = Math.floor(s);
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60;
+  return h ? `${h}:${pad2(m)}:${pad2(x)}` : `${m}:${pad2(x)}`;
+};
+const fmtLong = (s) => {
+  s = Math.round(s);
+  const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60);
+  return h ? `${h} hr ${m} min` : `${Math.max(1, m)} min`;
+};
+const durations = new Map(); // fileName → seconds
+
+async function loadDuration(fileName) {
+  if (durations.has(fileName)) return durations.get(fileName);
+  const url = await mediaUrl(fileName);
+  if (!url) return 0;
+  return new Promise((resolve) => {
+    const a = new Audio();
+    a.preload = "metadata";
+    a.onloadedmetadata = () => { durations.set(fileName, isFinite(a.duration) ? a.duration : 0); resolve(durations.get(fileName)); };
+    a.onerror = () => { durations.set(fileName, 0); resolve(0); };
+    a.src = url;
+  });
+}
+
+const Player = {
+  audio: new Audio(),
+  noteId: null,
+  queue: [], // [{fileName, title}]
+  order: [], // play order (indexes into queue)
+  pos: -1, // position in order
+  shuffle: localStorage.getItem("shuffle") === "1",
+  repeat: localStorage.getItem("repeat") || "OFF", // OFF, ALL, ONE
+  get current() { return this.pos >= 0 ? this.queue[this.order[this.pos]] : null; },
+  get playing() { return !!this.current && !this.audio.paused; },
+
+  async playList(n, start = 0) {
+    const tracks = (n.attachments || []).filter((a) => a.mime?.startsWith("audio/"));
+    if (!tracks.length) return;
+    this.noteId = n.id;
+    this.noteTitle = n.title || "Playlist";
+    this.queue = tracks.map((a) => ({ fileName: a.fileName, title: trackTitle(a) }));
+    this.makeOrder(start);
+    await this.start();
+  },
+  makeOrder(start) {
+    const idx = this.queue.map((_, i) => i);
+    if (this.shuffle) {
+      const rest = idx.filter((i) => i !== start);
+      for (let i = rest.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [rest[i], rest[j]] = [rest[j], rest[i]]; }
+      this.order = [start, ...rest];
+      this.pos = 0;
+    } else {
+      this.order = idx;
+      this.pos = start;
+    }
+  },
+  async start() {
+    const t = this.current;
+    if (!t) return;
+    const url = await mediaUrl(t.fileName);
+    if (!url) { toast("File missing"); return this.next(); }
+    this.audio.src = url;
+    try { await this.audio.play(); } catch { /* the browser needs a click first */ }
+    this.updateSession();
+    this.emit();
+  },
+  toggle() {
+    if (!this.current) return;
+    if (this.audio.paused) this.audio.play().catch(() => {}); else this.audio.pause();
+  },
+  next(fromUser = true) {
+    if (!this.current) return;
+    if (!fromUser && this.repeat === "ONE") { this.audio.currentTime = 0; this.audio.play().catch(() => {}); return; }
+    if (this.pos < this.order.length - 1) { this.pos++; return this.start(); }
+    // At the end of the playlist.
+    if (this.repeat === "ALL" || fromUser) {
+      if (this.shuffle) this.makeOrder(Math.floor(Math.random() * this.queue.length));
+      else this.pos = 0;
+      return this.start();
+    }
+    this.stop();
+  },
+  previous() {
+    if (!this.current) return;
+    if (this.audio.currentTime > 3 || this.pos === 0) { this.audio.currentTime = 0; return; }
+    this.pos--;
+    this.start();
+  },
+  seek(s) { if (this.current) this.audio.currentTime = s; },
+  stop() {
+    this.audio.pause();
+    this.audio.removeAttribute("src");
+    this.pos = -1;
+    this.queue = []; this.order = []; this.noteId = null;
+    if ("mediaSession" in navigator) navigator.mediaSession.metadata = null;
+    this.emit();
+  },
+  toggleShuffle() {
+    this.shuffle = !this.shuffle;
+    localStorage.setItem("shuffle", this.shuffle ? "1" : "0");
+    if (this.current) {
+      const cur = this.order[this.pos];
+      this.makeOrder(cur);
+    }
+    this.emit();
+  },
+  cycleRepeat() {
+    this.repeat = { OFF: "ALL", ALL: "ONE", ONE: "OFF" }[this.repeat];
+    localStorage.setItem("repeat", this.repeat);
+    this.emit();
+  },
+  fileRemoved(fileName) {
+    if (this.current?.fileName === fileName) this.stop();
+    else {
+      const qi = this.queue.findIndex((t) => t.fileName === fileName);
+      if (qi < 0) return;
+      const curQ = this.order[this.pos];
+      this.queue.splice(qi, 1);
+      this.order = this.order.filter((i) => i !== qi).map((i) => (i > qi ? i - 1 : i));
+      this.pos = this.order.indexOf(curQ > qi ? curQ - 1 : curQ);
+      this.emit();
+    }
+  },
+  refreshTitles(n) {
+    if (n.id !== this.noteId) return;
+    for (const t of this.queue) {
+      const a = n.attachments.find((x) => x.fileName === t.fileName);
+      if (a) t.title = trackTitle(a);
+    }
+    this.noteTitle = n.title || "Playlist";
+    this.updateSession();
+    this.emit();
+  },
+  updateSession() {
+    if (!("mediaSession" in navigator) || !this.current) return;
+    navigator.mediaSession.metadata = new MediaMetadata({ title: this.current.title, artist: this.noteTitle, album: "All Notes" });
+  },
+  listeners: new Set(),
+  emit() { this.listeners.forEach((f) => f()); },
+};
+
+Player.audio.addEventListener("ended", () => Player.next(false));
+["play", "pause"].forEach((ev) => Player.audio.addEventListener(ev, () => Player.emit()));
+Player.audio.addEventListener("loadedmetadata", () => {
+  if (Player.current) durations.set(Player.current.fileName, Player.audio.duration);
+  Player.emit();
+});
+Player.audio.addEventListener("timeupdate", () => Player.listeners.forEach((f) => f.tick?.()));
+if ("mediaSession" in navigator) {
+  const ms = navigator.mediaSession;
+  ms.setActionHandler("play", () => Player.toggle());
+  ms.setActionHandler("pause", () => Player.toggle());
+  ms.setActionHandler("previoustrack", () => Player.previous());
+  ms.setActionHandler("nexttrack", () => Player.next());
+  try { ms.setActionHandler("stop", () => Player.stop()); } catch { /* not supported */ }
+  try { ms.setActionHandler("seekto", (d) => Player.seek(d.seekTime)); } catch { /* not supported */ }
+}
+
+const REPEAT_ICON = { OFF: "🔁", ALL: "🔁", ONE: "🔂" };
+const REPEAT_LABEL = { OFF: "Repeat off", ALL: "Repeat all", ONE: "Repeat one" };
+
+function audioEditor(box, n, save) {
+  let recorder = null, recStart = 0, recTimer = null;
+  const top = document.createElement("div"), list = document.createElement("div"), desc = document.createElement("div");
+  box.append(top, list, desc);
+  descriptionField(desc, n, save);
+
+  const tracks = () => n.attachments.filter((a) => a.mime?.startsWith("audio/"));
+
+  const drawTop = () => {
+    top.innerHTML = `
+      <div class="row">
+        <label class="btn">＋ Add audio<input type="file" multiple accept="audio/*" hidden></label>
+        <button data-rec>${recorder ? "⏹ Stop recording" : "🎙 Record"}</button>
+        ${recorder ? `<span class="rec">● <span data-rectime>0:00</span></span>` : ""}
+      </div>`;
+    $("input[type=file]", top).onchange = async (e) => { await addFiles(n, e.target.files); drawTop(); drawList(); };
+    $("[data-rec]", top).onclick = () => (recorder ? stopRec() : startRec());
+  };
+
+  async function startRec() {
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { return toast("Microphone not allowed"); }
+    const chunks = [];
+    const mime = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"].find((m) => MediaRecorder.isTypeSupported?.(m)) || "";
+    recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : {});
+    recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+    recorder.onstop = async () => {
+      stream.getTracks().forEach((t) => t.stop());
+      const type = (recorder.mimeType || "audio/webm").split(";")[0];
+      const blob = new Blob(chunks, { type });
+      recorder = null;
+      clearInterval(recTimer);
+      const d = new Date();
+      const name = `Recording ${dayKey(d.getTime())} ${pad2(d.getHours())}-${pad2(d.getMinutes())}.${type.includes("mp4") ? "m4a" : type.split("/")[1]}`;
+      await addFiles(n, [new File([blob], name, { type })]);
+      drawTop(); drawList();
+      toast("Recording saved");
+    };
+    recorder.start();
+    recStart = Date.now();
+    drawTop();
+    recTimer = setInterval(() => { const el = $("[data-rectime]", top); if (el) el.textContent = fmtMs((Date.now() - recStart) / 1000); }, 500);
+  }
+  function stopRec() { recorder?.stop(); }
+
+  const drawList = async () => {
+    const items = tracks();
+    if (!items.length) {
+      list.innerHTML = `<p class="muted">No audio yet. Add or record songs, and they become a playlist you can play all, shuffle and reorder.</p>`;
+      return;
+    }
+    const here = Player.noteId === n.id && Player.current;
+    const total = items.reduce((s, a) => s + (durations.get(a.fileName) || 0), 0);
+    list.innerHTML = `
+      <div class="playcard">
+        <div class="row">
+          <div class="grow"><b>Playlist</b><div class="small">${items.length} ${items.length === 1 ? "track" : "tracks"}${total ? " · " + (total < 3600 ? fmtMs(total) : fmtLong(total)) : ""}</div></div>
+          <button class="icon ${Player.shuffle ? "on" : "off"}" data-shuffle title="${Player.shuffle ? "Shuffle on" : "Shuffle off"}">🔀</button>
+          <button class="icon ${Player.repeat !== "OFF" ? "on" : "off"}" data-repeat title="${REPEAT_LABEL[Player.repeat]}">${REPEAT_ICON[Player.repeat]}</button>
+        </div>
+        ${here ? `
+          <div class="nowtitle">${esc(Player.current.title)}</div>
+          <input type="range" data-seek min="0" max="${Math.max(1, Player.audio.duration || 1)}" step="0.1" value="${Player.audio.currentTime || 0}">
+          <div class="row controls">
+            <span class="small" data-pos>${fmtMs(Player.audio.currentTime)}</span><span class="grow"></span>
+            <button class="icon" data-prev title="Previous">⏮</button>
+            <button class="playbtn" data-toggle title="${Player.playing ? "Pause" : "Play"}">${Player.playing ? "⏸" : "▶"}</button>
+            <button class="icon" data-next title="Next">⏭</button>
+            <span class="grow"></span><span class="small">${fmtMs(Player.audio.duration)}</span>
+          </div>` : `<button class="primary wide" data-playall>▶ ${Player.shuffle ? "Shuffle play" : "Play all"}</button>`}
+      </div>
+      ${items.map((a, i) => {
+        const cur = here && Player.current.fileName === a.fileName;
+        const d = durations.get(a.fileName);
+        return `<div class="track ${cur ? "cur" : ""}" data-i="${i}">
+          <span class="tnum">${cur ? (Player.playing ? "🔊" : "⏸") : i + 1}</span>
+          <span class="grow"><span class="ttitle">${esc(trackTitle(a))}</span>${d ? `<span class="small muted">${fmtMs(d)}</span>` : ""}</span>
+          <button class="icon" data-more title="More">⋮</button></div>`;
+      }).join("")}`;
+
+    $("[data-shuffle]", list).onclick = () => Player.toggleShuffle();
+    $("[data-repeat]", list).onclick = () => Player.cycleRepeat();
+    $("[data-playall]", list)?.addEventListener("click", () => Player.playList(n, Player.shuffle ? Math.floor(Math.random() * items.length) : 0));
+    $("[data-toggle]", list)?.addEventListener("click", () => Player.toggle());
+    $("[data-prev]", list)?.addEventListener("click", () => Player.previous());
+    $("[data-next]", list)?.addEventListener("click", () => Player.next());
+    const seek = $("[data-seek]", list);
+    if (seek) {
+      seek.oninput = () => { seeking = true; $("[data-pos]", list).textContent = fmtMs(+seek.value); };
+      seek.onchange = () => { Player.seek(+seek.value); seeking = false; };
+    }
+    $$(".track", list).forEach((row) => {
+      const a = items[+row.dataset.i];
+      row.onclick = (e) => {
+        if (e.target.closest("[data-more]")) return;
+        if (Player.noteId === n.id && Player.current?.fileName === a.fileName) Player.toggle();
+        else Player.playList(n, +row.dataset.i);
+      };
+      $("[data-more]", row).onclick = (e) => attachmentMenu(e.currentTarget, n, a, drawList, [
+        { label: "▶ Play", run: () => Player.playList(n, +row.dataset.i) },
+      ]);
+    });
+    // Load track lengths once.
+    const missing = items.filter((a) => !durations.has(a.fileName));
+    if (missing.length) Promise.all(missing.map((a) => loadDuration(a.fileName))).then(() => { if (box.isConnected) drawList(); });
+  };
+
+  let seeking = false;
+  const onChange = () => { if (!box.isConnected) { Player.listeners.delete(onChange); return; } drawList(); };
+  onChange.tick = () => {
+    if (!box.isConnected || seeking || Player.noteId !== n.id) return;
+    const s = $("[data-seek]", list), p = $("[data-pos]", list);
+    if (s) { s.max = Math.max(1, Player.audio.duration || 1); s.value = Player.audio.currentTime; }
+    if (p) p.textContent = fmtMs(Player.audio.currentTime);
+  };
+  Player.listeners.add(onChange);
+  drawTop();
+  drawList();
+}
+
+/** The bar at the bottom of the page while music plays (open, ⏮ ⏯ ⏭, stop). */
+function miniPlayer() {
+  const bar = $("#miniPlayer");
+  const draw = () => {
+    const t = Player.current;
+    bar.hidden = !t;
+    document.body.classList.toggle("has-mini", !!t);
+    if (!t) return;
+    bar.innerHTML = `<div class="mp-progress"><span style="width:${Player.audio.duration ? (Player.audio.currentTime / Player.audio.duration) * 100 : 0}%"></span></div>
+      <div class="mp-row">
+        <button class="mp-info" data-open title="Open the playlist note">🎵 <span><b>${esc(t.title)}</b><small>${esc(Player.noteTitle)} · ${Player.pos + 1} of ${Player.order.length}</small></span></button>
+        <button class="icon" data-prev title="Previous">⏮</button>
+        <button class="icon" data-toggle title="${Player.playing ? "Pause" : "Play"}">${Player.playing ? "⏸" : "▶"}</button>
+        <button class="icon" data-next title="Next">⏭</button>
+        <button class="icon" data-stop title="Stop">✕</button>
+      </div>`;
+    $("[data-open]", bar).onclick = () => openEditor(Player.noteId);
+    $("[data-prev]", bar).onclick = () => Player.previous();
+    $("[data-toggle]", bar).onclick = () => Player.toggle();
+    $("[data-next]", bar).onclick = () => Player.next();
+    $("[data-stop]", bar).onclick = () => Player.stop();
+  };
+  draw.tick = () => {
+    const s = $(".mp-progress span", bar);
+    if (s && Player.audio.duration) s.style.width = (Player.audio.currentTime / Player.audio.duration) * 100 + "%";
+  };
+  Player.listeners.add(draw);
   draw();
 }
 
@@ -1810,6 +2434,7 @@ async function start() {
     }
   });
   setInterval(checkReminders, 30000);
+  miniPlayer();
   window.addEventListener("hashchange", handleClip);
   await handleClip();
 

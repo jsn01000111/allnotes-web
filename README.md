@@ -77,10 +77,11 @@ All Notes on the web and on the phone use the **same backup file**, a `.zip` wit
 |---|---|
 | Text | Create and edit, with **formatting** (bold, italic, underline, strikethrough, heading, bullets, colors, highlight). Formatting from the phone is kept |
 | Checklist | Create, tick, add, remove, clear done |
-| Code | Create and edit, language, paste and copy all, Tab key |
-| Link | One or many links, paste several at once, previews made by the phone are shown |
-| Images | Upload, gallery grid, full-screen viewer (← → or swipe), download, delete |
-| Video / Audio / Files | Upload, play in the note, download, delete |
+| Code | Syntax colors like the app, line numbers, auto-detects the language when you paste, wrap long lines, bigger/smaller text, full screen, open a code file, save as file, Tab/Shift+Tab indent |
+| Link | One or many links, paste several at once, ⋮ menu (open, copy, edit, move up/down, remove), copy all; previews made by the phone are shown |
+| Images | Upload, gallery grid, full-screen viewer (← → or swipe), ⋮ menu (download, open, rename, move, delete) |
+| Audio | A playlist player like the app: play all, shuffle, repeat all/one, seek, ⏮ ⏯ ⏭, rename and reorder tracks, record from the mic. Music keeps playing when you close the note (mini player at the bottom), and keyboard media keys work |
+| Video / Files | Upload, play videos in the note, ⋮ menu (download, open, rename, move, delete) |
 | Finance | Add, edit and delete loans and debts, record payments, payment history with undo, % paid, next due date, payoff estimate, currency |
 | Cooking | Ingredients with photos, steps with photos and videos, paste a list of ingredients or steps, **Start cooking** mode (tick each step, timers, read aloud, screen stays on) |
 | Expenses | Quick add by category, month view, category totals, monthly budget, edit and delete, export CSV |

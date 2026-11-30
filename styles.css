@@ -206,3 +206,70 @@ h4 { margin: 14px 0 4px; }
 .cook-timer[hidden] { display: none; }
 .cook-timer.ring { background: var(--danger); color: #fff; animation: pulse 1s infinite; }
 @keyframes pulse { 50% { opacity: .7; } }
+
+/* ---------- ⋮ menus ---------- */
+.popmenu { position: fixed; z-index: 60; background: var(--surface); border-radius: 12px; box-shadow: 0 8px 30px rgba(0,0,0,.25);
+  padding: 6px; display: flex; flex-direction: column; min-width: 190px; border: 1px solid var(--border); }
+.popmenu button { background: none; border-radius: 8px; text-align: left; padding: 9px 12px; color: var(--text); }
+.popmenu button:hover { background: var(--surface2); }
+.popmenu button.danger { color: var(--danger); }
+.mname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gallery .mitem { position: relative; }
+.gallery .mrow { position: absolute; left: 0; right: 0; bottom: 0; padding: 4px 6px; background: linear-gradient(transparent, rgba(0,0,0,.55)); border-radius: 0 0 12px 12px; color: #fff; }
+.gallery .mrow .icon { color: #fff; background: rgba(0,0,0,.3); }
+.gallery .mrow .mname { visibility: hidden; }
+
+/* ---------- audio playlist ---------- */
+.rec { color: var(--danger); font-weight: 600; }
+.playcard { background: var(--primary); color: var(--on-primary); border-radius: 18px; padding: 12px 14px; margin: 10px 0; }
+.playcard .icon { background: rgba(255,255,255,.18); color: inherit; font-size: 17px; }
+.playcard .icon.off { opacity: .45; }
+.playcard .wide { background: rgba(255,255,255,.95); color: #2b2b80; font-weight: 700; }
+.nowtitle { font-weight: 600; margin-top: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.playcard input[type=range] { width: 100%; accent-color: #fff; margin: 6px 0 0; padding: 0; border: 0; background: none; }
+.playcard .controls { margin: 0; }
+.playbtn { width: 52px; height: 52px; border-radius: 50%; font-size: 22px; background: #fff; color: #2b2b80; padding: 0; }
+.track { display: flex; align-items: center; gap: 10px; padding: 8px 6px 8px 10px; border-radius: 12px; margin: 4px 0; background: var(--surface2); cursor: pointer; }
+.track:hover { outline: 1px solid var(--border); }
+.track.cur { background: color-mix(in srgb, var(--primary) 18%, var(--surface)); }
+.track.cur .ttitle { color: var(--primary); font-weight: 600; }
+.track .grow { display: flex; flex-direction: column; min-width: 0; }
+.ttitle { overflow: hidden; text-overflow: ellipsis; }
+.tnum { width: 26px; text-align: center; color: var(--muted); font-size: 13px; }
+
+/* ---------- mini player (stays while you browse) ---------- */
+.miniplayer { position: fixed; left: 0; right: 0; bottom: 0; z-index: 7; background: var(--surface); box-shadow: 0 -4px 20px rgba(0,0,0,.15); }
+.miniplayer[hidden] { display: none; }
+.mp-progress { height: 3px; background: var(--surface2); }
+.mp-progress span { display: block; height: 100%; background: var(--primary); }
+.mp-row { display: flex; align-items: center; gap: 4px; padding: 6px 10px; max-width: 900px; margin: 0 auto; }
+.mp-info { flex: 1; min-width: 0; display: flex; gap: 10px; align-items: center; background: none; text-align: left; padding: 4px; border-radius: 10px; }
+.mp-info span { display: flex; flex-direction: column; min-width: 0; }
+.mp-info b, .mp-info small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mp-info small { color: var(--muted); }
+body.has-mini { padding-bottom: 64px; }
+body.has-mini .fab { bottom: 80px; }
+
+/* ---------- code editor (colors match the app) ---------- */
+.code-tools { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+.code-wrap { --code-size: 13px; display: flex; background: #1e1e2e; border-radius: 12px; overflow: hidden; height: 60vh; min-height: 260px; }
+.code-wrap.full { position: fixed; inset: 0; z-index: 40; height: auto; border-radius: 0; }
+.code-gutter { background: #181825; color: #6c7086; text-align: right; padding: 12px 8px; min-width: 2.2em; white-space: pre;
+  font: var(--code-size)/1.5 ui-monospace, Consolas, "Cascadia Code", monospace; overflow: hidden; user-select: none; }
+.code-area { position: relative; flex: 1; min-width: 0; }
+.code-hl, .code-input { position: absolute; inset: 0; margin: 0; padding: 12px; border: 0; border-radius: 0; box-sizing: border-box;
+  font: var(--code-size)/1.5 ui-monospace, Consolas, "Cascadia Code", monospace; tab-size: 2; white-space: pre; overflow: auto;
+  overflow-wrap: normal; word-break: normal; }
+.code-hl { color: #cdd6f4; pointer-events: none; overflow: hidden; }
+.code-input { background: transparent; color: transparent; caret-color: #cdd6f4; resize: none; outline: none; }
+.code-input::selection { background: rgba(137,180,250,.35); color: transparent; }
+.code-input::placeholder { color: #7f849c; }
+.code-wrap.wrap .code-hl, .code-wrap.wrap .code-input { white-space: pre-wrap; overflow-wrap: anywhere; }
+.hl-kw { color: #cba6f7; } .hl-str { color: #a6e3a1; } .hl-com { color: #7f849c; }
+.hl-num { color: #fab387; } .hl-attr { color: #89b4fa; } .hl-fn { color: #f9e2af; }
+.code-status { margin-top: 4px; }
+.code-hl, .code-input { scrollbar-gutter: stable; }
+.code-exit { display: none; position: absolute; top: 8px; right: 14px; z-index: 2; background: #313244; color: #cdd6f4; }
+.code-wrap { position: relative; }
+.code-wrap.full { position: fixed; }
+.code-wrap.full .code-exit { display: block; }
