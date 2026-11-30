@@ -78,7 +78,10 @@ All Notes on the web and on the phone use the **same backup file**, a `.zip` wit
 | Link | One or many links, paste several at once, previews made by the phone are shown |
 | Images | Upload, gallery grid, full-screen viewer (← → or swipe), download, delete |
 | Video / Audio / Files | Upload, play in the note, download, delete |
-| Finance, Cooking, Expenses, Reminder | Shown here, edited in the phone app |
+| Finance | Add, edit and delete loans and debts, record payments, payment history with undo, % paid, next due date, payoff estimate, currency |
+| Cooking | Ingredients with photos, steps with photos and videos, paste a list of ingredients or steps, **Start cooking** mode (tick each step, timers, read aloud, screen stays on) |
+| Expenses | Quick add by category, month view, category totals, monthly budget, edit and delete, export CSV |
+| Reminder | Date and time, quick picks, repeat, mark done. Rings on the phone after import; browser notifications while the page is open |
 | Locked notes | Content hidden until you tap "Show anyway" |
 
 ## Files

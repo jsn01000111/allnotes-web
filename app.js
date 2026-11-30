@@ -18,8 +18,8 @@ const TYPES = {
   EXPENSES: { label: "Expenses", icon: "🧾", hint: "Daily spending" },
   REMINDER: { label: "Reminder", icon: "⏰", hint: "Alarm & events" },
 };
-/** Types you can create and fully edit on the web. The rest are edited in the phone app. */
-const WEB_EDITABLE = ["TEXT", "CHECKLIST", "CODE", "LINK", "IMAGE", "VIDEO", "AUDIO", "FILE"];
+/** Types you can create and fully edit on the web (all of them, same as the phone app). */
+const WEB_EDITABLE = ["TEXT", "CHECKLIST", "CODE", "LINK", "IMAGE", "VIDEO", "AUDIO", "FILE", "FINANCE", "COOKING", "EXPENSES", "REMINDER"];
 const ACCEPT = { IMAGE: "image/*", VIDEO: "video/*", AUDIO: "audio/*", FILE: "*/*" };
 
 const COLORS_LIGHT = [null, "#FFF1A8", "#FFD3CF", "#D4F2D2", "#D3E6FF", "#E6D6FF", "#FFE0BF"];
@@ -291,7 +291,9 @@ function newNote(type, extra = {}) {
 function isEmpty(n) {
   return !n.title?.trim() && !n.content?.trim() && !(n.links || []).some((l) => l.url?.trim()) &&
     !(n.items || []).some((i) => i.text?.trim()) && !(n.attachments || []).length &&
-    !(n.debts || []).length && !(n.expenses || []).length && !n.recipe && !n.reminder;
+    !(n.debts || []).length && !(n.expenses || []).length &&
+    !(n.recipe?.ingredients || []).some((i) => i.name?.trim() || i.amount?.trim() || (i.media || []).length) &&
+    !(n.recipe?.steps || []).some((x) => x.text?.trim() || (x.media || []).length);
 }
 
 // ======================= Main list =======================
@@ -439,6 +441,13 @@ function openEditor(id) {
   ({
     TEXT: textEditor, CHECKLIST: checklistEditor, CODE: codeEditor, LINK: linkEditor,
     IMAGE: mediaEditor, VIDEO: mediaEditor, AUDIO: mediaEditor, FILE: mediaEditor,
+    FINANCE: financeEditor, EXPENSES: expensesEditor, COOKING: cookingEditor,
+    REMINDER: (b, x, sv) => {
+      const top = document.createElement("div"), desc = document.createElement("div");
+      b.append(top, desc);
+      reminderEditor(top, x);
+      descriptionField(desc, x, sv, "Details (optional)");
+    },
   }[n.type] || ((b, x) => { b.innerHTML = readOnlyView(x); hydrateMedia(b); }))(box, n, save);
 }
 
@@ -702,7 +711,720 @@ async function openViewer(n, start) {
   };
 }
 
-// ---------- Types edited in the phone app ----------
+// ======================= Finance, Expenses, Cooking, Reminder (same data as the app) =======================
+
+const CURRENCIES = ["₱", "$", "€", "£", "¥", "₹", "₩", "฿", "₫", "RM ", "S$", "A$", "C$", "Rp ", "AED ", "SAR "];
+const DEBT_KINDS = {
+  HOUSE: "🏠 House loan", CAR: "🚗 Car loan", CREDIT_CARD: "💳 Credit card", PERSONAL: "👤 Personal loan",
+  STUDENT: "🎓 Student loan", BUSINESS: "🏢 Business loan", OWED_TO_PERSON: "🤝 Owed to someone", OTHER: "💵 Other",
+};
+const EXPENSE_CATS = {
+  FOOD: "🍽️ Food", GROCERIES: "🛒 Groceries", TRANSPORT: "🚌 Transport", BILLS: "🧾 Bills", LOAD: "📱 Load & internet",
+  SHOPPING: "🛍️ Shopping", HEALTH: "🏥 Health", HOME: "🏠 Home", FAMILY: "👪 Family", FUN: "🎮 Fun",
+  EDUCATION: "🎓 Education", OTHER: "🏷️ Other",
+};
+const REPEATS = { NONE: "Once", DAILY: "Every day", WEEKLY: "Every week", MONTHLY: "Every month", YEARLY: "Every year" };
+
+function defaultCurrency() {
+  const region = (navigator.language || "").split("-")[1] || "";
+  return ({ PH: "₱", US: "$", GB: "£", JP: "¥", IN: "₹", KR: "₩", TH: "฿", VN: "₫", MY: "RM ", SG: "S$", AU: "A$", CA: "C$", ID: "Rp " })[region] ||
+    (["DE", "FR", "ES", "IT", "NL", "IE", "PT", "AT", "BE", "FI"].includes(region) ? "€" : "₱");
+}
+const pad2 = (x) => String(x).padStart(2, "0");
+const dayKey = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; };
+const noonOf = (yyyyMmDd) => { const [y, m, d] = yyyyMmDd.split("-").map(Number); return new Date(y, m - 1, d, 12).getTime(); };
+const sameDay = (a, b) => dayKey(a) === dayKey(b);
+
+/** A small form in a dialog. Resolves with the values, "danger" (e.g. Delete), or null (Cancel). */
+function formDialog(title, fields, { danger, saveLabel = "Save" } = {}) {
+  return new Promise((resolve) => {
+    const d = $("#formDialog");
+    const input = (f) => {
+      const v = f.value ?? "";
+      if (f.type === "select") return `<select name="${f.key}">${Object.entries(f.options).map(([k, label]) =>
+        `<option value="${esc(k)}" ${k === v ? "selected" : ""}>${esc(label)}</option>`).join("")}</select>`;
+      if (f.type === "textarea") return `<textarea name="${f.key}" rows="3" placeholder="${esc(f.placeholder || "")}">${esc(v)}</textarea>`;
+      return `<input name="${f.key}" type="${f.type || "text"}" ${f.type === "number" ? 'step="any" inputmode="decimal"' : ""}
+        value="${esc(v)}" placeholder="${esc(f.placeholder || "")}" ${f.required ? "required" : ""}>`;
+    };
+    d.innerHTML = `<form class="dialog-box"><h3>${esc(title)}</h3>
+      ${fields.map((f) => `<label class="field">${esc(f.label)}${input(f)}</label>`).join("")}
+      <div class="row end">
+        ${danger ? `<button type="button" data-danger class="danger-text">${esc(danger)}</button><span class="grow"></span>` : ""}
+        <button type="button" data-cancel>Cancel</button><button class="primary" type="submit">${esc(saveLabel)}</button>
+      </div></form>`;
+    d.classList.add("open");
+    const form = $("form", d);
+    const done = (v) => { d.classList.remove("open"); d.innerHTML = ""; resolve(v); };
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      const out = {};
+      for (const f of fields) {
+        const el = form.elements[f.key];
+        out[f.key] = f.type === "number" ? (el.value.trim() === "" ? null : Number(el.value.replace(",", ""))) : el.value;
+      }
+      done(out);
+    };
+    $("[data-cancel]", d).onclick = () => done(null);
+    const dz = $("[data-danger]", d);
+    if (dz) dz.onclick = () => done("danger");
+    $("input,select,textarea", d)?.focus();
+  });
+}
+
+// ---------------- Finance ----------------
+
+const isPaidOff = (d) => (d.balance || 0) <= 0.005;
+function nextDueDate(d, today = new Date()) {
+  if (!(d.dueDay >= 1 && d.dueDay <= 31) || isPaidOff(d)) return null;
+  const y = today.getFullYear(), m = today.getMonth();
+  const clamp = (yy, mm) => new Date(yy, mm, Math.min(d.dueDay, new Date(yy, mm + 1, 0).getDate()));
+  const paidThisMonth = (d.payments || []).some((p) => { const x = new Date(p.date); return x.getFullYear() === y && x.getMonth() === m; });
+  return paidThisMonth ? clamp(y, m + 1) : clamp(y, m);
+}
+function dueLabel(date) {
+  const t = new Date(); t.setHours(0, 0, 0, 0);
+  const days = Math.round((new Date(date).setHours(0, 0, 0, 0) - t) / 86400000);
+  return days < 0 ? "overdue" : days === 0 ? "due today" : days === 1 ? "due tomorrow" : `due in ${days} days`;
+}
+function monthsLeft(d) {
+  if (isPaidOff(d)) return 0;
+  const P = d.monthly || 0, B = d.balance || 0, r = (d.rate || 0) / 100 / 12;
+  if (P <= 0) return null;
+  if (r === 0) return Math.ceil(B / P);
+  if (P <= B * r) return null;
+  return Math.ceil(-Math.log(1 - (r * B) / P) / Math.log(1 + r));
+}
+
+function financeEditor(box, n) {
+  n.debts = n.debts || [];
+  if (!n.currency) n.currency = defaultCurrency();
+  const open = new Set();
+  const draw = () => {
+    const cur = n.currency;
+    const owed = n.debts.reduce((s, d) => s + Math.max(0, d.balance || 0), 0);
+    const orig = n.debts.reduce((s, d) => s + (d.original || 0), 0);
+    const paid = n.debts.reduce((s, d) => s + Math.max(0, (d.original || 0) - (d.balance || 0)), 0);
+    const monthly = n.debts.filter((d) => !isPaidOff(d)).reduce((s, d) => s + (d.monthly || 0), 0);
+    const pct = orig > 0 ? Math.min(100, Math.round((paid / orig) * 100)) : 0;
+    const upcoming = n.debts.map((d) => [d, nextDueDate(d)]).filter(([, x]) => x).sort((a, b) => a[1] - b[1]).slice(0, 3);
+    box.innerHTML = `
+      <div class="sumcard">
+        <div class="row"><span class="grow">Total owed</span>
+          <select data-cur>${CURRENCIES.map((c) => `<option ${c === cur ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></div>
+        <div class="big">${money(owed, cur)}</div>
+        ${orig > 0 ? `<div class="bar"><span style="width:${pct}%"></span></div>
+          <div class="small">${pct}% paid · ${money(paid, cur)} of ${money(orig, cur)}</div>` : ""}
+        <div class="row small"><span class="grow">Monthly payments <b>${money(monthly, cur)}</b></span>
+          <span>Active <b>${n.debts.filter((d) => !isPaidOff(d)).length}</b></span></div>
+        ${upcoming.length ? `<div class="small"><b>Coming up</b>${upcoming.map(([d, x]) =>
+          `<div class="row"><span class="grow ${dueLabel(x) === "overdue" ? "danger-text" : ""}">${esc(d.name || DEBT_KINDS[d.kind] || "Debt")} · ${dueLabel(x)}</span>
+           <span>${money(d.monthly, cur)}</span></div>`).join("")}</div>` : ""}
+      </div>
+      ${n.debts.map((d) => {
+        const dpct = d.original > 0 ? Math.min(100, Math.round((Math.max(0, d.original - d.balance) / d.original) * 100)) : 0;
+        const due = nextDueDate(d), months = monthsLeft(d);
+        const payoff = months == null ? (d.monthly > 0 ? "Payment too low to cover interest" : "Add a monthly payment")
+          : months === 0 ? "Paid off" : `${new Date(new Date().getFullYear(), new Date().getMonth() + months, 1).toLocaleDateString([], { month: "short", year: "numeric" })} · ${months} months`;
+        return `<div class="debt box" data-id="${esc(d.id)}">
+          <div class="row"><b class="grow">${esc((DEBT_KINDS[d.kind] || "💵").split(" ")[0])} ${esc(d.name || DEBT_KINDS[d.kind] || "Debt")}</b>
+            <span class="muted small">${esc([DEBT_KINDS[d.kind]?.slice(3), d.lender].filter(Boolean).join(" · "))}</span></div>
+          <div class="big2">${isPaidOff(d) ? "✅ Paid off!" : money(d.balance, cur)}
+            ${!isPaidOff(d) && d.original ? `<span class="muted small"> left of ${money(d.original, cur)}</span>` : ""}</div>
+          ${d.original ? `<div class="bar thin"><span style="width:${dpct}%"></span></div><div class="muted small">${dpct}% paid</div>` : ""}
+          <div class="facts">
+            <div>Monthly<b>${d.monthly ? money(d.monthly, cur) : "—"}</b></div>
+            <div>Interest<b>${d.rate || 0}% / yr</b></div>
+            <div>Next due<b>${due ? `${due.toLocaleDateString([], { month: "short", day: "numeric" })} · ${dueLabel(due)}` : "Not set"}</b></div>
+            <div>Paid off by<b>${esc(payoff)}</b></div>
+          </div>
+          <div class="row">
+            ${!isPaidOff(d) ? `<button class="primary" data-pay>Record payment</button>` : ""}
+            ${(d.payments || []).length ? `<button data-hist>History (${d.payments.length})</button>` : ""}
+            <span class="grow"></span><button data-edit>Edit</button>
+          </div>
+          ${open.has(d.id) ? `<div class="hist">${(d.payments || []).map((p) => `<div class="row small" data-pid="${esc(p.id)}">
+            <span class="grow">${new Date(p.date).toLocaleDateString()}</span><span>${money(p.amount, cur)}</span>
+            <button class="icon" data-undo title="Undo payment">✕</button></div>`).join("")}</div>` : ""}
+        </div>`;
+      }).join("")}
+      <button class="primary wide" data-add>＋ Add loan or debt</button>`;
+
+    $("[data-cur]", box).onchange = (e) => { n.currency = e.target.value; saveNote(n); draw(); };
+    $("[data-add]", box).onclick = () => editDebt(null);
+    $$(".debt", box).forEach((el) => {
+      const d = n.debts.find((x) => x.id === el.dataset.id);
+      $("[data-edit]", el).onclick = () => editDebt(d);
+      const pay = $("[data-pay]", el);
+      if (pay) pay.onclick = async () => {
+        const v = await formDialog(`Record payment · ${d.name || "Debt"}`, [
+          { key: "amount", label: `Amount paid (${cur.trim()}) · balance ${money(d.balance, cur)}`, type: "number", required: true,
+            value: String(d.monthly > 0 ? Math.min(d.monthly, d.balance) : d.balance) },
+        ]);
+        if (!v || !(v.amount > 0)) return;
+        d.balance = Math.max(0, (d.balance || 0) - v.amount);
+        d.payments = [{ id: uuid(), amount: v.amount, date: now() }, ...(d.payments || [])];
+        await saveNote(n); draw();
+      };
+      const hist = $("[data-hist]", el);
+      if (hist) hist.onclick = () => { open.has(d.id) ? open.delete(d.id) : open.add(d.id); draw(); };
+      $$("[data-undo]", el).forEach((b) => (b.onclick = async () => {
+        const p = d.payments.find((x) => x.id === b.closest("[data-pid]").dataset.pid);
+        if (!p || !confirm(`Undo the payment of ${money(p.amount, cur)}?`)) return;
+        d.balance = (d.balance || 0) + p.amount;
+        d.payments = d.payments.filter((x) => x !== p);
+        await saveNote(n); draw();
+      }));
+    });
+  };
+
+  async function editDebt(d) {
+    const v = await formDialog(d ? "Edit debt" : "Add loan or debt", [
+      { key: "kind", label: "Type", type: "select", options: DEBT_KINDS, value: d?.kind || "HOUSE" },
+      { key: "name", label: "Name (e.g. Condo, Vios, BDO card)", value: d?.name || "" },
+      { key: "lender", label: "Lender / who you owe (optional)", value: d?.lender || "" },
+      { key: "original", label: `Original amount (${n.currency.trim()})`, type: "number", value: d ? String(d.original ?? "") : "" },
+      { key: "balance", label: "Remaining balance (blank = same as original)", type: "number", value: d ? String(d.balance ?? "") : "" },
+      { key: "monthly", label: "Monthly payment", type: "number", value: d?.monthly ? String(d.monthly) : "" },
+      { key: "rate", label: "Interest rate % per year", type: "number", value: d?.rate ? String(d.rate) : "" },
+      { key: "dueDay", label: "Due day of the month (1–31)", type: "number", value: d?.dueDay ? String(d.dueDay) : "" },
+    ], { danger: d ? "Delete" : null });
+    if (!v) return;
+    if (v === "danger") {
+      if (!confirm(`Delete ${d.name || "this debt"} and its payment history?`)) return;
+      n.debts = n.debts.filter((x) => x !== d);
+    } else {
+      if (v.original == null && v.balance == null) { toast("Enter the amount"); return; }
+      const original = v.original ?? v.balance;
+      const values = {
+        kind: v.kind, name: v.name.trim(), lender: v.lender.trim(), original, balance: v.balance ?? original,
+        monthly: v.monthly || 0, rate: v.rate || 0,
+        dueDay: v.dueDay >= 1 && v.dueDay <= 31 ? Math.round(v.dueDay) : 0,
+      };
+      if (d) Object.assign(d, values);
+      else n.debts.push({ id: uuid(), payments: [], ...values });
+    }
+    await saveNote(n);
+    draw();
+  }
+  draw();
+}
+
+// ---------------- Expenses ----------------
+
+const expenseMonth = new Map(); // which month each Expenses note is showing
+
+function expensesCsv(n) {
+  return "Date,Category,Description,Amount\n" + [...(n.expenses || [])].sort((a, b) => a.date - b.date).map((e) =>
+    `${dayKey(e.date)},${(EXPENSE_CATS[e.category] || e.category).slice(3).trim()},"${(e.description || "").replace(/"/g, '""')}",${Number(e.amount).toFixed(2)}`).join("\n") + "\n";
+}
+
+function expensesEditor(box, n) {
+  n.expenses = n.expenses || [];
+  if (!n.currency) n.currency = defaultCurrency();
+  let cat = "FOOD";
+  const draw = () => {
+    const cur = n.currency;
+    const now0 = new Date();
+    const ym = expenseMonth.get(n.id) || `${now0.getFullYear()}-${pad2(now0.getMonth() + 1)}`;
+    const [Y, M] = ym.split("-").map(Number);
+    const inMonth = n.expenses.filter((e) => { const d = new Date(e.date); return d.getFullYear() === Y && d.getMonth() + 1 === M; })
+      .sort((a, b) => b.date - a.date);
+    const total = inMonth.reduce((s, e) => s + e.amount, 0);
+    const isNow = Y === now0.getFullYear() && M === now0.getMonth() + 1;
+    const days = isNow ? now0.getDate() : new Date(Y, M, 0).getDate();
+    const byCat = Object.entries(inMonth.reduce((o, e) => ((o[e.category] = (o[e.category] || 0) + e.amount), o), {})).sort((a, b) => b[1] - a[1]);
+    const used = n.budget > 0 ? total / n.budget : 0;
+    const groups = [];
+    inMonth.forEach((e) => { const k = dayKey(e.date); const g = groups.at(-1); g && g.k === k ? g.list.push(e) : groups.push({ k, list: [e] }); });
+    const dayName = (k) => k === dayKey(now()) ? "Today" : k === dayKey(now() - 86400000) ? "Yesterday"
+      : new Date(noonOf(k)).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
+
+    box.innerHTML = `
+      <div class="box">
+        <b>Add expense</b>
+        <div class="catchips">${Object.entries(EXPENSE_CATS).map(([k, l]) => `<button class="chip ${k === cat ? "on" : ""}" data-cat="${k}">${l}</button>`).join("")}</div>
+        <div class="row">
+          <input data-amt class="grow" type="number" step="any" inputmode="decimal" placeholder="Amount (${esc(cur.trim())})">
+          <input data-date type="date" value="${dayKey(now())}">
+        </div>
+        <div class="row"><input data-desc class="grow" placeholder="What for? (optional)"><button class="primary" data-addexp>＋ Add</button></div>
+      </div>
+      <div class="sumcard">
+        <div class="row"><button class="icon" data-prev>‹</button>
+          <b class="grow center">${new Date(Y, M - 1, 1).toLocaleDateString([], { month: "long", year: "numeric" })}</b>
+          <button class="icon" data-next>›</button></div>
+        <div class="small">Spent</div>
+        <div class="big">${money(total, cur)}</div>
+        <div class="small">${inMonth.length} ${inMonth.length === 1 ? "expense" : "expenses"}${total > 0 ? ` · about ${money(total / days, cur)} a day` : ""}</div>
+        ${n.budget > 0 ? `<div class="bar ${used > 1 ? "over" : ""}"><span style="width:${Math.min(100, used * 100)}%"></span></div>
+          <div class="small ${used > 1 ? "danger-text" : ""}">${used <= 1 ? `${money(n.budget - total, cur)} left of ${money(n.budget, cur)} budget`
+            : `${money(total - n.budget, cur)} over the ${money(n.budget, cur)} budget`}</div>` : ""}
+        ${byCat.map(([c, a]) => `<div class="catrow"><span class="grow">${esc(EXPENSE_CATS[c] || c)}</span>
+          <span>${money(a, cur)} <span class="muted">${Math.round((a / total) * 100)}%</span></span>
+          <div class="bar thin"><span style="width:${(a / total) * 100}%"></span></div></div>`).join("")}
+      </div>
+      <div class="row">
+        <button data-budget>${n.budget > 0 ? `Budget ${money(n.budget, cur)}` : "Set monthly budget"}</button>
+        <select data-cur>${CURRENCIES.map((c) => `<option ${c === cur ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>
+        <button data-csv ${n.expenses.length ? "" : "disabled"}>Export CSV</button>
+      </div>
+      ${inMonth.length ? "" : `<p class="muted">Nothing spent in this month yet.</p>`}
+      ${groups.map((g) => `<div class="row dayhead"><b class="grow">${dayName(g.k)}</b><b>${money(g.list.reduce((s, e) => s + e.amount, 0), cur)}</b></div>
+        ${g.list.map((e) => `<div class="exp" data-id="${esc(e.id)}"><span class="ico">${(EXPENSE_CATS[e.category] || "🏷️").split(" ")[0]}</span>
+          <span class="grow">${esc(e.description || (EXPENSE_CATS[e.category] || e.category).slice(3))}
+            ${e.description ? `<span class="muted small"> · ${esc((EXPENSE_CATS[e.category] || e.category).slice(3))}</span>` : ""}</span>
+          <b>${money(e.amount, cur)}</b></div>`).join("")}`).join("")}`;
+
+    $$("[data-cat]", box).forEach((b) => (b.onclick = () => { cat = b.dataset.cat; $$("[data-cat]", box).forEach((x) => x.classList.toggle("on", x === b)); }));
+    const add = async () => {
+      const amt = Number($("[data-amt]", box).value.replace(",", ""));
+      if (!(amt > 0)) { toast("Enter an amount"); return; }
+      const date = noonOf($("[data-date]", box).value || dayKey(now()));
+      const e = { id: uuid(), amount: amt, category: cat, description: $("[data-desc]", box).value.trim(), date };
+      n.expenses.push(e);
+      expenseMonth.set(n.id, dayKey(date).slice(0, 7));
+      await saveNote(n);
+      toast(`Added ${money(amt, cur)} · ${EXPENSE_CATS[cat].slice(3)}`);
+      draw();
+      $("[data-amt]", box).focus();
+    };
+    $("[data-addexp]", box).onclick = add;
+    $("[data-amt]", box).onkeydown = (e) => { if (e.key === "Enter") add(); };
+    $("[data-desc]", box).onkeydown = (e) => { if (e.key === "Enter") add(); };
+    const shift = (k) => { const d = new Date(Y, M - 1 + k, 1); expenseMonth.set(n.id, `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`); draw(); };
+    $("[data-prev]", box).onclick = () => shift(-1);
+    $("[data-next]", box).onclick = () => shift(1);
+    $("[data-cur]", box).onchange = (e) => { n.currency = e.target.value; saveNote(n); draw(); };
+    $("[data-budget]", box).onclick = async () => {
+      const v = await formDialog("Monthly budget", [{ key: "budget", label: `Amount (${cur.trim()}), blank for none`, type: "number", value: n.budget > 0 ? String(n.budget) : "" }]);
+      if (!v) return;
+      n.budget = v.budget > 0 ? v.budget : 0;
+      await saveNote(n); draw();
+    };
+    $("[data-csv]", box).onclick = () => {
+      const url = URL.createObjectURL(new Blob([expensesCsv(n)], { type: "text/csv" }));
+      Object.assign(document.createElement("a"), { href: url, download: `${(n.title || "expenses").replace(/[^\w.-]+/g, "_")}.csv` }).click();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    };
+    $$(".exp", box).forEach((row) => (row.onclick = async () => {
+      const e = n.expenses.find((x) => x.id === row.dataset.id);
+      const v = await formDialog("Edit expense", [
+        { key: "category", label: "Category", type: "select", options: EXPENSE_CATS, value: e.category },
+        { key: "amount", label: `Amount (${cur.trim()})`, type: "number", value: String(e.amount), required: true },
+        { key: "description", label: "What for?", value: e.description || "" },
+        { key: "date", label: "Date", type: "date", value: dayKey(e.date) },
+      ], { danger: "Delete" });
+      if (!v) return;
+      if (v === "danger") { if (!confirm("Delete this expense?")) return; n.expenses = n.expenses.filter((x) => x !== e); }
+      else if (v.amount > 0) Object.assign(e, { category: v.category, amount: v.amount, description: v.description.trim(), date: v.date ? noonOf(v.date) : e.date });
+      await saveNote(n); draw();
+    }));
+  };
+  draw();
+}
+
+// ---------------- Reminder ----------------
+
+function addMonthsClamped(date, k) {
+  const d = new Date(date);
+  const day = d.getDate();
+  d.setDate(1);
+  d.setMonth(d.getMonth() + k);
+  d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
+  return d;
+}
+/** Next time a reminder rings after `after` (same rules as the app). */
+function nextFire(r, after = now()) {
+  if (!r || !(r.at > 0)) return null;
+  if (!r.repeat || r.repeat === "NONE") return r.done || r.at <= after ? null : r.at;
+  if (r.at > after) return r.at;
+  const start = new Date(r.at);
+  if (r.repeat === "DAILY" || r.repeat === "WEEKLY") {
+    const step = r.repeat === "DAILY" ? 1 : 7;
+    let k = Math.max(0, Math.floor((after - r.at) / (86400000 * step)) - 1);
+    let t;
+    do { t = new Date(start); t.setDate(start.getDate() + k * step); k++; } while (t.getTime() <= after);
+    return t.getTime();
+  }
+  const months = r.repeat === "MONTHLY" ? 1 : 12;
+  const a = new Date(after);
+  let k = Math.max(0, ((a.getFullYear() - start.getFullYear()) * 12 + a.getMonth() - start.getMonth()) / months - 1 | 0);
+  let t;
+  do { t = addMonthsClamped(start, k * months); k++; } while (t.getTime() <= after);
+  return t.getTime();
+}
+function relTime(target, base = now()) {
+  const diff = target - base, mins = Math.floor(Math.abs(diff) / 60000);
+  const txt = mins < 1 ? (diff >= 0 ? "now" : "just now") : mins < 60 ? `${mins} min` : mins < 1440 ? `${Math.floor(mins / 60)} hr${mins >= 120 ? "s" : ""}` : `${Math.floor(mins / 1440)} day${mins >= 2880 ? "s" : ""}`;
+  if (mins < 1) return txt;
+  return diff >= 0 ? `in ${txt}` : `${txt} ago`;
+}
+const toLocalInput = (ms) => { const d = new Date(ms); return `${dayKey(ms)}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
+
+function defaultReminderTime() {
+  const d = new Date(now() + 90 * 60000);
+  d.setMinutes(0, 0, 0);
+  return d.getTime();
+}
+
+function reminderEditor(box, n) {
+  if (!n.reminder) n.reminder = { at: defaultReminderTime(), repeat: "NONE", done: false };
+  const r = n.reminder;
+  const draw = () => {
+    const next = nextFire(r);
+    const doneOnce = r.done && r.repeat === "NONE";
+    const status = doneOnce ? "Done" : next == null ? `Rang ${relTime(r.at)}` : relTime(next) + (r.repeat !== "NONE" ? ` · ${REPEATS[r.repeat].toLowerCase()}` : "");
+    const shown = new Date(r.at);
+    box.innerHTML = `
+      <div class="sumcard ${doneOnce ? "dim" : ""}">
+        <div class="small">⏰ ${esc(status.charAt(0).toUpperCase() + status.slice(1))}</div>
+        <div class="huge ${doneOnce ? "done" : ""}">${shown.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</div>
+        <div>${shown.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric", year: "numeric" })}</div>
+        ${r.repeat !== "NONE" && next && next !== r.at ? `<div class="small">Next: ${new Date(next).toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</div>` : ""}
+      </div>
+      <label class="field">Date and time<input data-at type="datetime-local" value="${toLocalInput(r.at)}"></label>
+      <div class="small muted">Quick pick</div>
+      <div class="catchips">
+        <button class="chip" data-q="10m">In 10 min</button><button class="chip" data-q="1h">In 1 hour</button>
+        <button class="chip" data-q="tonight">Tonight 8 PM</button><button class="chip" data-q="tom">Tomorrow 9 AM</button>
+        <button class="chip" data-q="week">Next week</button>
+      </div>
+      <div class="small muted">Repeat</div>
+      <div class="catchips">${Object.entries(REPEATS).map(([k, l]) => `<button class="chip ${r.repeat === k ? "on" : ""}" data-rep="${k}">${l}</button>`).join("")}</div>
+      ${r.repeat === "NONE" ? `<label class="row"><input type="checkbox" data-done ${r.done ? "checked" : ""}> Done</label>` : ""}
+      <div class="notice small">📱 Rings on your phone once you import this into the app.
+        This browser can also notify you while All Notes is open.
+        ${"Notification" in window && Notification.permission !== "granted" ? `<button data-notify>Allow browser notifications</button>` : "Notification" in window ? "✅ Browser notifications on." : ""}</div>`;
+    const set = async (ms) => { r.at = ms; r.done = false; await saveNote(n); draw(); };
+    $("[data-at]", box).onchange = (e) => { if (e.target.value) set(new Date(e.target.value).getTime()); };
+    $$("[data-q]", box).forEach((b) => (b.onclick = () => {
+      const d = new Date();
+      const at = new Date(r.at);
+      if (b.dataset.q === "10m") return set(now() + 10 * 60000);
+      if (b.dataset.q === "1h") return set(now() + 60 * 60000);
+      if (b.dataset.q === "tonight") { d.setHours(20, 0, 0, 0); if (d.getTime() < now()) d.setDate(d.getDate() + 1); return set(d.getTime()); }
+      if (b.dataset.q === "tom") { d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0); return set(d.getTime()); }
+      d.setDate(d.getDate() + 7); d.setHours(at.getHours(), at.getMinutes(), 0, 0); return set(d.getTime());
+    }));
+    $$("[data-rep]", box).forEach((b) => (b.onclick = async () => { r.repeat = b.dataset.rep; await saveNote(n); draw(); }));
+    const dn = $("[data-done]", box);
+    if (dn) dn.onchange = async () => { r.done = dn.checked; await saveNote(n); draw(); };
+    const nb = $("[data-notify]", box);
+    if (nb) nb.onclick = async () => { await Notification.requestPermission(); draw(); };
+  };
+  draw();
+}
+
+/** While the page is open, show a browser notification when a Reminder note's time comes. */
+let reminderLastCheck = now();
+function checkReminders() {
+  const t = now();
+  for (const n of notes) {
+    if (n.type !== "REMINDER" || !n.reminder) continue;
+    const f = nextFire(n.reminder, reminderLastCheck);
+    if (f && f <= t) {
+      const title = n.locked ? "Reminder" : (n.title || "Reminder");
+      const body = n.locked ? "Open All Notes to see it" : (n.content || "").split("\n")[0];
+      if ("Notification" in window && Notification.permission === "granted") {
+        try { new Notification("⏰ " + title, { body, icon: "icon.svg", tag: n.id }); } catch { /* some browsers need a service worker */ }
+      }
+      toast("⏰ " + title);
+      beep(3);
+    }
+  }
+  reminderLastCheck = t;
+}
+
+/** A short alarm sound (used by reminders and cooking timers). */
+function beep(times = 3) {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    for (let i = 0; i < times; i++) {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.value = 880;
+      o.connect(g); g.connect(ctx.destination);
+      const s = ctx.currentTime + i * 0.5;
+      g.gain.setValueAtTime(0.0001, s);
+      g.gain.exponentialRampToValueAtTime(0.4, s + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, s + 0.35);
+      o.start(s); o.stop(s + 0.4);
+    }
+    navigator.vibrate?.([300, 150, 300, 150, 300]);
+  } catch { /* no sound available */ }
+}
+
+// ---------------- Cooking ----------------
+
+const QUANTITY_AT_START = /^\s*([\d½¼¾⅓⅔][\d\s/.,½¼¾⅓⅔-]*\s*(?:cups?|c\.|tbsp|tablespoons?|tsp|teaspoons?|kg|g|grams?|ml|l|liters?|lbs?|pounds?|oz|ounces?|pcs?|pieces?|cloves?|slices?|cans?|packs?|bunch(?:es)?|pinch(?:es)?|dash(?:es)?|thumbs?)?\.?)\s+(.+)$/i;
+function parseIngredientLine(raw) {
+  const line = raw.trim().replace(/^[-•*·–]+/, "").trim();
+  if (!line) return null;
+  const m = QUANTITY_AT_START.exec(line);
+  return m ? { id: uuid(), amount: m[1].trim(), name: m[2].trim(), media: [] } : { id: uuid(), amount: "", name: line, media: [] };
+}
+function parseStepLine(raw) {
+  const t = raw.trim().replace(/^\s*(?:step\s*)?\d+\s*[.):-]\s*/i, "").replace(/^[-•*·–]+/, "").trim();
+  return t || null;
+}
+function detectTimerSeconds(text) {
+  const m = /(\d+(?:[.,]\d+)?)\s*(?:-\s*\d+\s*)?(seconds?|secs?|minutes?|mins?|minuto|minutos|hours?|hrs?|oras)\b/i.exec(text || "");
+  if (!m) return null;
+  const v = parseFloat(m[1].replace(",", "."));
+  const u = m[2].toLowerCase();
+  const s = Math.round(u.startsWith("sec") ? v : u.startsWith("h") || u === "oras" ? v * 3600 : v * 60);
+  return s >= 1 && s <= 86400 ? s : null;
+}
+function ingredientsInStep(text, ingredients) {
+  const t = (text || "").toLowerCase();
+  return ingredients.filter((ing) => {
+    const name = (ing.name || "").toLowerCase().trim();
+    if (name.length < 3) return false;
+    if (t.includes(name)) return true;
+    return name.split(/\s+/).filter((w) => w.length >= 4).some((w) =>
+      new RegExp("\\b" + w.replace(/s$/, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "s?\\b").test(t));
+  });
+}
+const fmtTimer = (s) => { const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60; return h ? `${h}:${pad2(m)}:${pad2(x)}` : `${m}:${pad2(x)}`; };
+
+async function storeUpload(file) {
+  const fileName = `${uuid()}.${extOf(file.name, file.type)}`;
+  await dbPut("media", { blob: file, mime: file.type }, fileName);
+  return { fileName, name: file.name, mime: file.type || "application/octet-stream" };
+}
+const mediaTag = (m, cls = "") => m.mime?.startsWith("video/")
+  ? `<video class="${cls}" data-media="${esc(m.fileName)}" controls preload="metadata"></video>`
+  : `<img class="${cls}" data-media="${esc(m.fileName)}" alt="">`;
+
+function cookingEditor(box, n, save) {
+  if (!n.recipe) n.recipe = { servings: 0, prepMinutes: 0, cookMinutes: 0, ingredients: [], steps: [] };
+  const r = n.recipe;
+  r.ingredients = r.ingredients || [];
+  r.steps = r.steps || [];
+  if (!r.ingredients.length) r.ingredients.push({ id: uuid(), amount: "", name: "", media: [] });
+  if (!r.steps.length) r.steps.push({ id: uuid(), text: "", media: [] });
+
+  const draw = () => {
+    const session = cookSessions.get(n.id);
+    box.innerHTML = `
+      <button class="primary wide big-btn" data-cook>🍳 ${session?.started && !session.finished ? `Continue cooking (step ${session.page})` : "Start cooking"}</button>
+      <div class="row"><h4 class="grow">Ingredients (${r.ingredients.filter((i) => i.name).length})</h4><button data-pasteing>📋 Paste list</button></div>
+      ${r.ingredients.map((i) => `<div class="ing" data-id="${esc(i.id)}">
+        <label class="ingphoto" title="Add a photo">${(i.media || [])[0] ? mediaTag(i.media[0]) : "📷"}<input type="file" accept="image/*" hidden></label>
+        ${(i.media || [])[0] ? `<button class="icon small" data-rmphoto title="Remove photo">✕</button>` : ""}
+        <input data-amt placeholder="2 cups" value="${esc(i.amount)}">
+        <input data-name class="grow" placeholder="Ingredient" value="${esc(i.name)}">
+        <button class="icon" data-rm title="Remove ingredient">✕</button></div>`).join("")}
+      <button data-adding>＋ Add ingredient</button>
+      <div class="row"><h4 class="grow">Steps</h4><button data-pastesteps>📋 Paste steps</button></div>
+      <p class="muted small">Keep each step short, like “Heat the oil” then “Add the garlic”. In cooking mode you tick each one to go to the next.</p>
+      ${r.steps.map((s, k) => `<div class="step" data-id="${esc(s.id)}">
+        <span class="num">${k + 1}</span>
+        <div class="grow">
+          <textarea data-text rows="2" placeholder="e.g. Simmer for 15 minutes">${esc(s.text)}</textarea>
+          ${detectTimerSeconds(s.text) ? `<div class="small accent">⏱ Timer ${fmtTimer(detectTimerSeconds(s.text))} in cooking mode</div>` : ""}
+          ${(s.media || []).length ? `<div class="stepmedia">${s.media.map((m, j) => `<div class="sm">${mediaTag(m)}<button class="icon" data-rmm="${j}" title="Remove">✕</button></div>`).join("")}</div>` : ""}
+        </div>
+        <div class="col">
+          <label class="icon" title="Add photo or video">🖼️<input type="file" accept="image/*,video/*" multiple hidden></label>
+          <button class="icon" data-rm title="Remove step">✕</button>
+        </div></div>`).join("")}
+      <button data-addstep>＋ Add step</button>`;
+    hydrateMedia(box);
+
+    $("[data-cook]", box).onclick = () => {
+      const ok = r.ingredients.some((i) => i.name) || r.steps.some((s) => s.text);
+      if (!ok) return toast("Add ingredients or steps first");
+      openCookingMode(n, draw);
+    };
+    $$(".ing", box).forEach((row) => {
+      const ing = r.ingredients.find((x) => x.id === row.dataset.id);
+      $("[data-amt]", row).oninput = (e) => { ing.amount = e.target.value; save(); };
+      $("[data-name]", row).oninput = (e) => { ing.name = e.target.value; save(); };
+      $("[data-rm]", row).onclick = () => { r.ingredients = r.ingredients.filter((x) => x !== ing); saveNote(n); draw(); };
+      $("input[type=file]", row).onchange = async (e) => {
+        if (!e.target.files[0]) return;
+        ing.media = [await storeUpload(e.target.files[0])];
+        await saveNote(n); cleanupMedia(); draw();
+      };
+      const rp = $("[data-rmphoto]", row);
+      if (rp) rp.onclick = async () => { if (!confirm("Remove this photo?")) return; ing.media = []; await saveNote(n); cleanupMedia(); draw(); };
+    });
+    $$(".step", box).forEach((row) => {
+      const st = r.steps.find((x) => x.id === row.dataset.id);
+      $("[data-text]", row).oninput = (e) => { st.text = e.target.value; save(); };
+      $("[data-text]", row).onblur = () => draw();
+      $("[data-rm]", row).onclick = () => { if (st.text && !confirm("Remove this step?")) return; r.steps = r.steps.filter((x) => x !== st); saveNote(n); draw(); };
+      $("input[type=file]", row).onchange = async (e) => {
+        for (const f of e.target.files) (st.media = st.media || []).push(await storeUpload(f));
+        await saveNote(n); draw();
+      };
+      $$("[data-rmm]", row).forEach((b) => (b.onclick = async () => {
+        if (!confirm("Remove this photo/video?")) return;
+        st.media.splice(+b.dataset.rmm, 1);
+        await saveNote(n); cleanupMedia(); draw();
+      }));
+    });
+    $("[data-adding]", box).onclick = () => { r.ingredients.push({ id: uuid(), amount: "", name: "", media: [] }); saveNote(n); draw(); $$(".ing [data-amt]", box).at(-1)?.focus(); };
+    $("[data-addstep]", box).onclick = () => { r.steps.push({ id: uuid(), text: "", media: [] }); saveNote(n); draw(); $$(".step textarea", box).at(-1)?.focus(); };
+    const readClip = async () => { try { return await navigator.clipboard.readText(); } catch { toast("Allow clipboard access, or paste with Ctrl+V into a box"); return ""; } };
+    $("[data-pasteing]", box).onclick = async () => {
+      const list = (await readClip()).split("\n").map(parseIngredientLine).filter(Boolean);
+      if (!list.length) return toast("Copy a list of ingredients first (one per line)");
+      r.ingredients = [...r.ingredients.filter((i) => i.name || i.amount || (i.media || []).length), ...list];
+      await saveNote(n); draw(); toast(`Added ${list.length} ingredients`);
+    };
+    $("[data-pastesteps]", box).onclick = async () => {
+      const list = (await readClip()).split("\n").map(parseStepLine).filter(Boolean);
+      if (!list.length) return toast("Copy the steps first (one per line)");
+      r.steps = [...r.steps.filter((s) => s.text || (s.media || []).length), ...list.map((text) => ({ id: uuid(), text, media: [] }))];
+      await saveNote(n); draw(); toast(`Added ${list.length} steps`);
+    };
+  };
+  draw();
+}
+
+// Cooking mode: tick each step to go to the next, until "Done cooking!".
+const cookSessions = new Map();
+
+async function openCookingMode(n, onClose) {
+  const r = n.recipe;
+  const ingredients = r.ingredients.filter((i) => i.name || i.amount);
+  const steps = r.steps.filter((s) => s.text || (s.media || []).length);
+  const last = steps.length + 1;
+  const S = cookSessions.get(n.id) || { page: 0, done: new Set(), checked: new Set(), startedAt: 0, finishedAt: 0, started: false, finished: false };
+  cookSessions.set(n.id, S);
+  let speak = false, timerLeft = null, timerId = null, ringing = false, overview = false, wake = null;
+  try { wake = await navigator.wakeLock?.request("screen"); } catch { /* not supported */ }
+
+  const el = $("#cook");
+  el.classList.add("open");
+  const say = (t) => { if (speak && "speechSynthesis" in window) { speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance(t)); } };
+  const goTo = (p) => {
+    S.page = Math.max(0, Math.min(last, p));
+    if (S.page >= 1 && !S.started) { S.started = true; S.startedAt = now(); }
+    if (S.page === last && !S.finished) { S.finished = true; S.finishedAt = now(); }
+    overview = false;
+    draw();
+    if (S.page >= 1 && S.page <= steps.length) say(`Step ${S.page}. ${steps[S.page - 1].text}`);
+    if (S.page === last) say("Done cooking. Enjoy your meal!");
+  };
+  const complete = (st) => {
+    S.done.add(st.id);
+    let q = S.page + 1;
+    while (q <= steps.length && S.done.has(steps[q - 1].id)) q++;
+    if (q <= steps.length) return goTo(q);
+    const skipped = steps.findIndex((s) => !S.done.has(s.id));
+    goTo(skipped === -1 ? last : skipped + 1);
+  };
+  const close = () => {
+    el.classList.remove("open");
+    el.innerHTML = "";
+    clearInterval(timerId);
+    speechSynthesis?.cancel?.();
+    wake?.release?.().catch(() => {});
+    document.removeEventListener("keydown", onKey, true);
+    onClose?.();
+  };
+  const onKey = (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } };
+  document.addEventListener("keydown", onKey, true);
+  const startTimer = (secs) => {
+    clearInterval(timerId); ringing = false; timerLeft = secs;
+    timerId = setInterval(() => {
+      timerLeft--;
+      if (timerLeft <= 0) { clearInterval(timerId); timerLeft = 0; ringing = true; beep(6); say("Time's up!"); }
+      drawTimer();
+    }, 1000);
+    drawTimer();
+  };
+  const drawTimer = () => {
+    const t = $(".cook-timer", el);
+    if (!t) return;
+    if (timerLeft == null) { t.innerHTML = ""; t.hidden = true; return; }
+    t.hidden = false;
+    t.className = "cook-timer" + (ringing ? " ring" : "");
+    t.innerHTML = `⏱ <b class="grow">${ringing ? "Time's up!" : fmtTimer(timerLeft)}</b>
+      ${ringing ? `<button data-tstop class="primary">Stop</button>` : `<button data-tcancel>Cancel</button>`}`;
+    const s = $("[data-tstop]", t), c = $("[data-tcancel]", t);
+    if (s) s.onclick = () => { ringing = false; timerLeft = null; drawTimer(); };
+    if (c) c.onclick = () => { clearInterval(timerId); timerLeft = null; drawTimer(); };
+  };
+
+  function draw() {
+    const page = S.page;
+    const doneCount = steps.filter((s) => S.done.has(s.id)).length;
+    let body = "";
+    if (overview) {
+      body = `<h2>All steps</h2><button data-jump="0">Ingredients / get ready</button>` + steps.map((s, i) => `
+        <div class="ovstep ${page === i + 1 ? "cur" : ""}" data-jump="${i + 1}">
+          <input type="checkbox" data-tick="${esc(s.id)}" ${S.done.has(s.id) ? "checked" : ""}>
+          <span class="${S.done.has(s.id) ? "done" : ""}">${i + 1}. ${esc(s.text)}</span></div>`).join("");
+    } else if (page === 0) {
+      body = `<h2>Get ready</h2>
+        <p class="muted">${ingredients.length ? `Tick each ingredient as you set it out (${ingredients.filter((i) => S.checked.has(i.id)).length}/${ingredients.length})` : "No ingredients listed."}</p>
+        ${ingredients.map((i) => `<label class="cookling ${S.checked.has(i.id) ? "done" : ""}">
+          <input type="checkbox" data-ing="${esc(i.id)}" ${S.checked.has(i.id) ? "checked" : ""}>
+          <span class="grow">${i.amount ? `<b>${esc(i.amount)}</b> ` : ""}${esc(i.name)}</span>
+          ${(i.media || [])[0] ? mediaTag(i.media[0], "ingthumb") : ""}</label>`).join("")}`;
+    } else if (page === last) {
+      const mins = S.finishedAt > S.startedAt ? Math.round((S.finishedAt - S.startedAt) / 60000) : 0;
+      body = `<div class="center finish"><div class="emoji">🎉</div><h2>Done cooking!</h2>
+        <p>${esc(n.title || "Your dish")} is ready. Enjoy your meal!</p>
+        <p class="muted">${doneCount} of ${steps.length} steps ticked${S.startedAt ? ` · cooking took ${mins < 1 ? "less than a minute" : mins + " min"}` : ""}</p></div>`;
+    } else {
+      const st = steps[page - 1];
+      const isDone = S.done.has(st.id);
+      const used = ingredientsInStep(st.text, ingredients);
+      const secs = detectTimerSeconds(st.text);
+      const next = steps[page];
+      body = `<div class="row"><span class="stepnum ${isDone ? "ok" : ""}">${isDone ? "✓" : page}</span>
+          <b class="${isDone ? "ok-text" : "accent"}">${isDone ? "Done" : "Now"}</b></div>
+        <div class="steptext ${isDone ? "done" : ""}">${esc(st.text)}</div>
+        ${used.length ? `<div class="small accent"><b>You'll need</b></div><div class="needs">${used.map((i) => `<div class="need">
+          ${(i.media || [])[0] ? mediaTag(i.media[0]) : ""}<b>${esc(i.name)}</b>${i.amount ? `<span class="accent small">${esc(i.amount)}</span>` : ""}</div>`).join("")}</div>` : ""}
+        ${(st.media || []).map((m) => mediaTag(m, "stepbig")).join("")}
+        ${secs ? `<button data-timer="${secs}">⏱ Start ${fmtTimer(secs)} timer</button>` : ""}
+        ${next ? `<div class="nextbox"><span class="small accent">Next</span><div>${esc(next.text)}</div></div>` : ""}`;
+    }
+    const st = page >= 1 && page <= steps.length ? steps[page - 1] : null;
+    const bottom = overview ? "" : page === 0
+      ? `<button class="primary huge-btn" data-go="1">${steps.length ? "Start step 1 →" : "Done"}</button>`
+      : page === last
+        ? `<button class="huge-btn" data-again>Cook again</button><button class="primary huge-btn" data-close>Close</button>`
+        : S.done.has(st.id)
+          ? `<button data-go="${page - 1}">←</button><button data-undo>Undo</button><button class="primary huge-btn grow" data-go="${page + 1}">${page === steps.length ? "Finish" : "Next step →"}</button>`
+          : `<button data-go="${page - 1}">←</button><button class="okbtn huge-btn grow" data-complete>✓ ${page === steps.length ? "Done — finish!" : "Done — next step"}</button>`;
+
+    el.innerHTML = `<div class="cook-panel">
+      <header class="row"><b class="grow cook-title">${esc(n.title || "Cooking")}</b>
+        <button class="icon" data-speak title="Read steps aloud">${speak ? "🔊" : "🔇"}</button>
+        <button class="icon" data-ov title="All steps">☰</button>
+        <button class="icon" data-x title="Close">✕</button></header>
+      ${steps.length ? `<div class="bar"><span style="width:${(doneCount / steps.length) * 100}%"></span></div>
+        <div class="small muted">${page === 0 ? `Get ready · ${steps.length} steps` : page === last ? "All done!" : `Step ${page} of ${steps.length} · ${doneCount} done`}</div>` : ""}
+      <div class="cook-timer" hidden></div>
+      <div class="cook-body">${body}</div>
+      <footer class="row">${bottom}</footer></div>`;
+    hydrateMedia(el);
+    drawTimer();
+
+    $("[data-x]", el).onclick = close;
+    $("[data-speak]", el).onclick = () => { speak = !speak; draw(); if (speak && st) say(st.text); };
+    $("[data-ov]", el).onclick = () => { overview = !overview; draw(); };
+    $$("[data-go]", el).forEach((b) => (b.onclick = () => goTo(+b.dataset.go)));
+    $("[data-complete]", el)?.addEventListener("click", () => complete(st));
+    $("[data-undo]", el)?.addEventListener("click", () => { S.done.delete(st.id); draw(); });
+    $("[data-close]", el)?.addEventListener("click", close);
+    $("[data-again]", el)?.addEventListener("click", () => { cookSessions.delete(n.id); close(); openCookingMode(n, onClose); });
+    $$("[data-ing]", el).forEach((c) => (c.onchange = () => { c.checked ? S.checked.add(c.dataset.ing) : S.checked.delete(c.dataset.ing); draw(); }));
+    $$("[data-jump]", el).forEach((b) => (b.onclick = (e) => { if (e.target.matches("input")) return; goTo(+b.dataset.jump); }));
+    $$("[data-tick]", el).forEach((c) => (c.onchange = () => { c.checked ? S.done.add(c.dataset.tick) : S.done.delete(c.dataset.tick); draw(); }));
+    $("[data-timer]", el)?.addEventListener("click", (e) => startTimer(+e.currentTarget.dataset.timer));
+  }
+  draw();
+}
+
+// ---------- Read-only view (locked notes) ----------
 function readOnlyView(n) {
   const note = `<div class="notice">📱 ${esc(TYPES[n.type]?.label || n.type)} notes are edited in the phone app. Changes there come here when you import a backup.</div>`;
   const desc = n.content ? `<p>${esc(n.content)}</p>` : "";
@@ -962,7 +1684,12 @@ async function start() {
     const b = e.target.closest("[data-type]");
     if (!b) return;
     $("#newMenu").classList.remove("open");
-    const n = newNote(b.dataset.type);
+    const type = b.dataset.type;
+    const n = newNote(type, type === "FINANCE" ? { debts: [], currency: defaultCurrency() }
+      : type === "EXPENSES" ? { expenses: [], budget: 0, currency: defaultCurrency() }
+      : type === "COOKING" ? { recipe: { servings: 0, prepMinutes: 0, cookMinutes: 0,
+          ingredients: [{ id: uuid(), amount: "", name: "", media: [] }], steps: [{ id: uuid(), text: "", media: [] }] } }
+      : type === "REMINDER" ? { reminder: { at: defaultReminderTime(), repeat: "NONE", done: false } } : {});
     await saveNote(n);
     openEditor(n.id);
   };
@@ -996,11 +1723,13 @@ async function start() {
   };
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
-      if ($("#viewer").classList.contains("open")) $("#viewer").classList.remove("open");
+      if ($("#formDialog").classList.contains("open")) $("#formDialog [data-cancel]")?.click();
+      else if ($("#viewer").classList.contains("open")) $("#viewer").classList.remove("open");
       else if (editingId) closeEditor();
       else $("#help").classList.remove("open");
     }
   });
+  setInterval(checkReminders, 30000);
   window.addEventListener("hashchange", handleClip);
   await handleClip();
 

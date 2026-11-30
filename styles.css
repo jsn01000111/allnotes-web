@@ -132,3 +132,77 @@ img.thumb { width: 48px; height: 48px; object-fit: cover; border-radius: 8px; }
   .editor.open { padding: 0; } .ed-panel { min-height: 100%; border-radius: 0; }
   .newmenu { grid-template-columns: repeat(2, 1fr); left: 12px; right: 12px; }
 }
+
+/* ---------- finance / expenses / reminder / cooking ---------- */
+.field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); margin: 8px 0; }
+.field input, .field select, .field textarea { color: var(--text); font-size: 15px; width: 100%; box-sizing: border-box; }
+.field select { border-radius: 12px; padding: 9px 12px; }
+.sumcard { background: var(--primary); color: var(--on-primary); border-radius: 18px; padding: 14px 16px; margin: 8px 0; }
+.sumcard select { background: rgba(255,255,255,.2); color: inherit; }
+.sumcard select option { color: #000; }
+.sumcard .icon { background: rgba(255,255,255,.18); color: inherit; }
+.sumcard.dim { opacity: .75; }
+.big2 { font-size: 20px; font-weight: 700; margin: 4px 0; }
+.huge { font-size: 44px; font-weight: 700; line-height: 1.1; }
+.bar { height: 8px; background: rgba(127,127,127,.25); border-radius: 99px; overflow: hidden; margin: 8px 0 4px; }
+.bar span { display: block; height: 100%; background: currentColor; border-radius: 99px; }
+.box .bar span, .catrow .bar span, .cook-panel .bar span { background: var(--primary); }
+.bar.over span { background: var(--danger) !important; }
+.bar.thin { height: 5px; margin: 4px 0; }
+.facts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0; font-size: 12px; color: var(--muted); }
+.facts b { display: block; color: var(--text); font-size: 14px; }
+.hist { border-top: 1px solid var(--border); margin-top: 6px; }
+.wide { width: 100%; padding: 12px; margin: 8px 0; }
+.catchips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.catrow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 8px; font-size: 14px; }
+.catrow .bar { flex-basis: 100%; color: inherit; }
+.catrow .bar span { background: currentColor; }
+.sumcard .muted { color: inherit; opacity: .75; }
+.center { text-align: center; }
+.dayhead { margin-top: 14px; border-bottom: 1px solid var(--border); padding-bottom: 4px; }
+.exp { display: flex; gap: 10px; align-items: center; padding: 8px 4px; border-radius: 10px; cursor: pointer; }
+.exp:hover { background: var(--surface2); }
+.exp .ico { font-size: 20px; }
+.accent { color: var(--primary); }
+.ing { display: flex; gap: 6px; align-items: center; margin: 6px 0; position: relative; }
+.ing [data-amt] { width: 90px; }
+.ingphoto { width: 44px; height: 44px; flex: none; border-radius: 10px; background: var(--surface2); display: flex; align-items: center; justify-content: center; cursor: pointer; overflow: hidden; }
+.ingphoto img { width: 100%; height: 100%; object-fit: cover; }
+.ing [data-rmphoto] { position: absolute; left: 30px; top: -6px; padding: 0 5px; font-size: 10px; }
+.step { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0; }
+.step .num { width: 26px; height: 26px; flex: none; border-radius: 50%; background: var(--primary); color: var(--on-primary); display: flex; align-items: center; justify-content: center; font-weight: 700; margin-top: 6px; }
+.step textarea { width: 100%; box-sizing: border-box; resize: vertical; }
+.stepmedia { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.stepmedia .sm { position: relative; }
+.stepmedia img, .stepmedia video { width: 96px; height: 96px; object-fit: cover; border-radius: 10px; }
+.stepmedia button { position: absolute; top: 2px; right: 2px; padding: 0 6px; }
+label.icon { cursor: pointer; padding: 6px 10px; }
+.big-btn { font-size: 17px; font-weight: 600; }
+h4 { margin: 14px 0 4px; }
+.cook { position: fixed; inset: 0; z-index: 25; display: none; background: var(--bg); }
+.cook.open { display: block; }
+.cook-panel { max-width: 720px; height: 100%; margin: 0 auto; display: flex; flex-direction: column; padding: 10px 16px; box-sizing: border-box; }
+.cook-title { font-size: 18px; }
+.cook-body { flex: 1; overflow: auto; padding: 8px 0; }
+.cook-panel footer { padding: 8px 0 14px; }
+.huge-btn { font-size: 18px; padding: 14px 22px; font-weight: 600; }
+.okbtn { background: #2e7d32; color: #fff; }
+.ok-text { color: #2e7d32; }
+.stepnum { width: 40px; height: 40px; border-radius: 50%; background: var(--primary); color: var(--on-primary); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 18px; }
+.stepnum.ok { background: #2e7d32; color: #fff; }
+.steptext { font-size: 26px; font-weight: 600; line-height: 1.3; margin: 12px 0; }
+.needs { display: flex; gap: 8px; overflow-x: auto; margin: 6px 0 12px; }
+.need { flex: none; width: 110px; background: var(--surface2); border-radius: 12px; padding: 8px; display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.need img { width: 100%; height: 80px; object-fit: cover; border-radius: 8px; }
+.stepbig { width: 100%; max-height: 50vh; object-fit: contain; border-radius: 14px; margin: 6px 0; background: var(--surface2); }
+.nextbox { border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; margin-top: 14px; color: var(--muted); }
+.cookling { display: flex; gap: 10px; align-items: center; padding: 10px; background: var(--surface); border-radius: 12px; margin: 6px 0; font-size: 17px; }
+.cookling input { width: 22px; height: 22px; }
+.ingthumb { width: 48px; height: 48px; object-fit: cover; border-radius: 8px; }
+.ovstep { display: flex; gap: 10px; align-items: center; padding: 10px; border-radius: 10px; cursor: pointer; }
+.ovstep.cur { background: var(--surface2); }
+.finish .emoji { font-size: 72px; margin-top: 40px; }
+.cook-timer { display: flex; gap: 10px; align-items: center; background: var(--surface2); border-radius: 12px; padding: 10px 14px; font-size: 22px; margin: 6px 0; }
+.cook-timer[hidden] { display: none; }
+.cook-timer.ring { background: var(--danger); color: #fff; animation: pulse 1s infinite; }
+@keyframes pulse { 50% { opacity: .7; } }
