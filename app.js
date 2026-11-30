@@ -858,10 +858,74 @@ async function handleClip() {
 
 function openHelp() {
   const h = $("#help");
+  const installed = document.documentElement.dataset.allnotesClipper === "1";
+  $("#clipperState").textContent = installed ? "✅ The clipper is installed in this browser." : "";
   $("#bmLink").href = bookmarkletCode();
   $("#bmCode").value = bookmarkletCode();
   h.classList.add("open");
 }
+
+// ======================= Clips from the Chrome extension =======================
+
+/** Saves one clip from the "All Notes Clipper" extension as a note. */
+async function saveClip(c) {
+  const title = (c.title || "").trim();
+  const extra = { createdAt: c.createdAt || now() };
+  let n;
+  if (c.kind === "selection") {
+    n = newNote("TEXT", { ...extra, title: title || "Clip from " + domainOf(c.url), content: `${c.text || ""}\n\n— ${c.url}` });
+  } else if (c.kind === "image" && c.image?.dataUrl) {
+    const blob = await (await fetch(c.image.dataUrl)).blob();
+    const mime = c.image.mime || blob.type || "image/jpeg";
+    const fileName = `${uuid()}.${extOf(c.image.name, mime)}`;
+    await dbPut("media", { blob, mime }, fileName);
+    n = newNote("IMAGE", {
+      ...extra,
+      title: title || "Image",
+      attachments: [{ fileName, name: c.image.name || fileName, mime }],
+      content: c.url ? `From ${c.url}` : "",
+    });
+  } else {
+    // "page" or "link"
+    const from = c.kind === "link" && c.fromUrl ? `From: ${c.fromTitle || c.fromUrl}\n${c.fromUrl}` : "";
+    n = newNote("LINK", {
+      ...extra,
+      title: title || domainOf(c.url),
+      links: [{ id: uuid(), url: c.url }],
+      content: c.text || from,
+    });
+  }
+  await saveNote(n);
+  return n;
+}
+
+/** Receives waiting clips, saves each one once, and tells the extension which were saved. */
+async function receiveClips(clips) {
+  const seen = new Set((await dbGet("meta", "clipIds")) || []);
+  const done = [];
+  let added = 0;
+  for (const c of clips || []) {
+    if (!c?.id) continue;
+    if (!seen.has(c.id)) {
+      try {
+        await saveClip(c);
+        added++;
+        seen.add(c.id);
+      } catch (e) {
+        continue; // keep it in the extension's queue and try again later
+      }
+    }
+    done.push(c.id);
+  }
+  await dbPut("meta", [...seen].slice(-500), "clipIds");
+  if (added) toast(added === 1 ? "Saved from the clipper" : `Saved ${added} clips from the clipper`);
+  window.postMessage({ type: "allnotes-ext-ack", ids: done }, location.origin);
+}
+
+window.addEventListener("message", (e) => {
+  if (e.source !== window || e.origin !== location.origin || e.data?.type !== "allnotes-ext-clips") return;
+  receiveClips(e.data.clips);
+});
 
 // ======================= Start =======================
 
@@ -941,6 +1005,10 @@ async function start() {
   await handleClip();
 
   if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+
+  // Let the Chrome extension know the app is ready to receive clips.
+  document.documentElement.dataset.allnotesReady = "1";
+  window.postMessage({ type: "allnotes-app-ready" }, location.origin);
 }
 
 start().catch((e) => {

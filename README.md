@@ -21,7 +21,27 @@ save web pages with a bookmarklet, and **merge** your notes with the phone app.
 
 To update later, upload the changed files again (same names) and commit.
 
-## The bookmarklet (save any page with one click)
+## Chrome extension: All Notes Clipper (recommended)
+
+Save from any website into All Notes, in Chrome or Edge:
+
+- **Toolbar button** (or **Alt+Shift+S**): save the page with a title and note, or save the text you highlighted
+- **Right-click**: *Save page*, *Save selected text*, *Save link*, *Save image* (the picture itself goes into an Images note)
+- Works even when All Notes isn't open: it opens it for a moment in the background, saves, and closes it.
+  If you turn that off (⚙ in the popup), clips wait (a number shows on the icon) until you open All Notes.
+
+**Install (local, no Web Store needed)**
+
+1. Download **[allnotes-clipper.zip](https://jsn01000111.github.io/allnotes-web/allnotes-clipper.zip)** and unzip it.
+2. Open `chrome://extensions` (Edge: `edge://extensions`) and turn on **Developer mode**.
+3. Click **Load unpacked** and choose the unzipped **allnotes-clipper** folder.
+4. Click the 🧩 puzzle icon → 📌 pin **All Notes Clipper** to the toolbar.
+5. To save pictures themselves: popup → ⚙ → **Allow saving images**.
+
+Keep the unzipped folder where it is. Chrome loads the extension from it.
+The extension's source is in the [`extension/`](extension) folder.
+
+## The bookmarklet (works in any browser)
 
 1. Open your All Notes web page → **❓ Help**.
 2. Drag the **📌 Save to All Notes** button to your bookmarks bar.
@@ -69,6 +89,8 @@ app.js                the app (notes, editors, import/export, bookmarklet)
 zip.js                reads/writes backup .zip files (no libraries)
 styles.css            light and dark design
 sw.js                 offline support
+extension/            All Notes Clipper (Chrome/Edge extension)
+allnotes-clipper.zip  the extension, ready to download
 manifest.webmanifest  install as an app
 icon.svg              icon
 .nojekyll             tells GitHub Pages to serve files as they are

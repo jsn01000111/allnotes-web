@@ -1,0 +1,25 @@
+:root { --bg: #fff; --text: #1b1b21; --muted: #6b6a75; --surface: #eeedf6; --primary: #5b5bd6; --on: #fff; --border: #d9d8e3; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #1d1d26; --text: #e6e4ef; --muted: #9a98a6; --surface: #2a2a36; --primary: #a9a9ff; --on: #16163a; --border: #3a3a47; }
+}
+body { width: 340px; box-sizing: border-box; overflow-x: hidden; margin: 0; padding: 12px 14px; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, "Segoe UI", Roboto, sans-serif; }
+header { display: flex; gap: 8px; align-items: center; font-size: 15px; margin-bottom: 10px; }
+label { display: block; font-size: 12px; color: var(--muted); margin: 8px 0 0; }
+input, textarea { width: 100%; box-sizing: border-box; margin-top: 3px; font: inherit; color: var(--text); background: var(--bg);
+  border: 1px solid var(--border); border-radius: 10px; padding: 7px 9px; outline: none; }
+input:focus, textarea:focus { border-color: var(--primary); }
+button { font: inherit; color: var(--text); background: var(--surface); border: 0; border-radius: 999px; padding: 7px 12px; cursor: pointer; }
+button.primary { background: var(--primary); color: var(--on); width: 100%; margin-top: 10px; padding: 9px; font-weight: 600; }
+.tabs { display: flex; gap: 6px; }
+.tabs button { flex: 1; border-radius: 10px; }
+.tabs button.on { background: var(--primary); color: var(--on); }
+.tabs button:disabled { opacity: .45; cursor: default; }
+.url { font-size: 12px; color: var(--muted); margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+footer { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 8px; }
+.row { display: flex; gap: 6px; justify-content: space-between; margin-top: 6px; }
+.muted { color: var(--muted); } .small { font-size: 12px; }
+.ok { font-size: 18px; font-weight: 700; padding: 18px 0 4px; text-align: center; }
+#savedHow { text-align: center; padding-bottom: 10px; }
+.check { display: flex; gap: 8px; align-items: flex-start; color: var(--text); font-size: 13px; }
+.check input { width: auto; margin-top: 3px; }
+#settings button { margin-top: 8px; }

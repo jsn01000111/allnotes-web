@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <img src="icons/icon32.png" alt="" width="24" height="24">
+    <b>Save to All Notes</b>
+  </header>
+
+  <section id="form">
+    <div class="tabs">
+      <button id="kindPage" class="on">🔗 Page</button>
+      <button id="kindText">📝 Selected text</button>
+    </div>
+    <label>Title<input id="title" placeholder="Title"></label>
+    <div id="url" class="url"></div>
+    <label id="noteLabel">Note (optional)<textarea id="note" rows="4" placeholder="Why are you saving this?"></textarea></label>
+    <button id="save" class="primary">Save</button>
+  </section>
+
+  <section id="saved" hidden>
+    <div class="ok">✅ Saved</div>
+    <div class="muted" id="savedHow"></div>
+  </section>
+
+  <footer>
+    <div id="pending" class="muted"></div>
+    <div class="row">
+      <button id="open">Open All Notes</button>
+      <button id="settingsBtn" title="Settings">⚙</button>
+    </div>
+    <div id="settings" hidden>
+      <label class="check"><input type="checkbox" id="instant"> Save instantly (opens All Notes for a moment in the background)</label>
+      <button id="allowImages">Allow saving images</button>
+      <div class="muted small">Right-click a picture → “Save image to All Notes” keeps the picture itself. Without this, only its address is saved.</div>
+      <label class="small">All Notes address<input id="appUrl"></label>
+    </div>
+  </footer>
+  <script src="popup.js" type="module"></script>
+</body>
+</html>
