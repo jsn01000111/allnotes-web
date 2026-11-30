@@ -92,7 +92,8 @@ app.js                the app (notes, editors, import/export, bookmarklet)
 zip.js                reads/writes backup .zip files (no libraries)
 styles.css            light and dark design
 sw.js                 offline support
-extension/            All Notes Clipper (Chrome/Edge extension)
+extension/            All Notes Clipper (Chrome/Edge extension), STORE.md = Web Store submission notes
+privacy.html          Privacy policy (used by the Chrome Web Store listing)
 allnotes-clipper.zip  the extension, ready to download
 manifest.webmanifest  install as an app
 icon.svg              icon
@@ -103,3 +104,7 @@ icon.svg              icon
 
 Copyright (c) 2026 jsn01000111. **All rights reserved.** See [LICENSE](LICENSE).
 The code may be viewed but not copied, changed or reused without written permission.
+
+## Privacy
+
+Your notes stay in your browser. See the [privacy policy](https://jsn01000111.github.io/allnotes-web/privacy.html).
