@@ -27,6 +27,8 @@ Save from any website into All Notes, in Chrome or Edge:
 
 - **Toolbar button** (or **Alt+Shift+S**): save the page with a title and note, or save the text you highlighted
 - **Right-click**: *Save page*, *Save selected text*, *Save link*, *Save image* (the picture itself goes into an Images note)
+- **⭐ Pro** (one-time purchase on Gumroad): save all open tabs into one note, screenshots (visible part or a
+  selected area), full article text for offline reading, and "Save to" an existing note
 - Works even when All Notes isn't open: it opens it for a moment in the background, saves, and closes it.
   If you turn that off (⚙ in the popup), clips wait (a number shows on the icon) until you open All Notes.
 

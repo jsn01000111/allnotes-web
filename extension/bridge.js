@@ -22,6 +22,9 @@
   window.addEventListener("message", (e) => {
     if (e.source !== window || e.origin !== origin || !e.data) return;
     if (e.data.type === "allnotes-app-ready") flush();
+    if (e.data.type === "allnotes-notes-index") {
+      chrome.runtime.sendMessage({ type: "notesIndex", notes: e.data.notes || [] }).catch(() => {});
+    }
     if (e.data.type === "allnotes-ext-ack") {
       chrome.runtime.sendMessage({ type: "ack", ids: e.data.ids || [] }).catch(() => {});
     }
@@ -33,5 +36,6 @@
 
   // Tell the page the clipper is installed (so it can show it in Help).
   document.documentElement.dataset.allnotesClipper = "1";
+  window.postMessage({ type: "allnotes-ext-hello" }, origin); // the page replies with its note titles
   flush();
 })();

@@ -382,6 +382,7 @@ function renderList() {
     </article>`;
   }).join("");
   hydrateMedia(grid);
+  postNotesIndex();
 }
 
 // ======================= Editor =======================
@@ -1590,23 +1591,84 @@ function openHelp() {
 // ======================= Clips from the Chrome extension =======================
 
 /** Saves one clip from the "All Notes Clipper" extension as a note. */
+async function storeClipImage(c) {
+  const blob = await (await fetch(c.image.dataUrl)).blob();
+  const mime = c.image.mime || blob.type || "image/jpeg";
+  const fileName = `${uuid()}.${extOf(c.image.name, mime)}`;
+  await dbPut("media", { blob, mime }, fileName);
+  return { fileName, name: c.image.name || fileName, mime };
+}
+
+/** The links a clip carries (one page, one link, or every open tab). */
+function clipLinks(c) {
+  if (c.kind === "tabs") {
+    return (c.links || []).filter((l) => l.url).map((l) => ({
+      id: uuid(), url: l.url,
+      ...(l.title ? { preview: { url: l.url, title: l.title, description: "", siteName: domainOf(l.url), imageFile: "" } } : {}),
+    }));
+  }
+  return c.url ? [{ id: uuid(), url: c.url }] : [];
+}
+
+/** Plain text for a clip, used when it's added to a note of another type. */
+function clipText(c) {
+  if (c.kind === "tabs") return (c.links || []).map((l) => `${l.title || domainOf(l.url)}\n${l.url}`).join("\n\n");
+  if (c.kind === "selection" || c.kind === "article") return `${c.text || ""}\n— ${c.url}`;
+  return [c.title, c.url, c.text].filter(Boolean).join("\n");
+}
+
+/** Adds a clip to a note you already have ("Save to" in the clipper). Returns false if it can't. */
+async function appendClip(n, c) {
+  if (!n || n.locked) return false;
+  const isImage = (c.kind === "image" || c.kind === "screenshot") && c.image?.dataUrl;
+  if (isImage && (n.type === "IMAGE" || n.type === "FILE")) {
+    n.attachments = [...(n.attachments || []), await storeClipImage(c)];
+  } else if (n.type === "LINK" && ["page", "link", "tabs"].includes(c.kind)) {
+    n.links = [...(n.links || []), ...clipLinks(c)];
+    if (c.text && c.kind !== "tabs") n.content = [n.content, c.text].filter(Boolean).join("\n");
+  } else if (n.type === "CHECKLIST") {
+    const lines = c.kind === "tabs" ? (c.links || []).map((l) => `${l.title || domainOf(l.url)} — ${l.url}`)
+      : c.kind === "selection" ? [c.text || ""]
+      : [`${c.title || domainOf(c.url)} — ${c.url}`];
+    n.items = [...(n.items || []), ...lines.filter((t) => t.trim()).map((text) => ({ id: uuid(), text, checked: false }))];
+  } else if (isImage) {
+    return false; // pictures can't go into this kind of note; a new Image note is made instead
+  } else {
+    // Text, Code and the rest: add the clip as text at the end, keeping its formatting.
+    const before = n.content || "";
+    const gap = before ? "\n\n" : "";
+    const offset = before.length + gap.length;
+    n.content = before + gap + (c.kind === "article" ? `${c.text || ""}\n\n— ${c.url}` : clipText(c));
+    if (n.type === "TEXT" && c.kind === "article") {
+      n.spans = [...(n.spans || []), ...(c.spans || []).map((sp) => ({ ...sp, s: sp.s + offset, e: sp.e + offset }))];
+    }
+  }
+  await saveNote(n);
+  return true;
+}
+
 async function saveClip(c) {
   const title = (c.title || "").trim();
   const extra = { createdAt: c.createdAt || now() };
+  if (c.targetId) {
+    const target = notes.find((x) => x.id === c.targetId);
+    if (await appendClip(target, c)) return target;
+  }
   let n;
   if (c.kind === "selection") {
     n = newNote("TEXT", { ...extra, title: title || "Clip from " + domainOf(c.url), content: `${c.text || ""}\n\n— ${c.url}` });
-  } else if (c.kind === "image" && c.image?.dataUrl) {
-    const blob = await (await fetch(c.image.dataUrl)).blob();
-    const mime = c.image.mime || blob.type || "image/jpeg";
-    const fileName = `${uuid()}.${extOf(c.image.name, mime)}`;
-    await dbPut("media", { blob, mime }, fileName);
+  } else if (c.kind === "article") {
+    const content = `${c.text || ""}\n\n— ${c.url}`;
+    n = newNote("TEXT", { ...extra, title: title || domainOf(c.url), content, spans: (c.spans || []).filter((x) => x.e <= content.length && x.s < x.e) });
+  } else if ((c.kind === "image" || c.kind === "screenshot") && c.image?.dataUrl) {
     n = newNote("IMAGE", {
       ...extra,
       title: title || "Image",
-      attachments: [{ fileName, name: c.image.name || fileName, mime }],
+      attachments: [await storeClipImage(c)],
       content: c.url ? `From ${c.url}` : "",
     });
+  } else if (c.kind === "tabs") {
+    n = newNote("LINK", { ...extra, title: title || "Saved tabs", links: clipLinks(c), content: c.text || "" });
   } else {
     // "page" or "link"
     const from = c.kind === "link" && c.fromUrl ? `From: ${c.fromTitle || c.fromUrl}\n${c.fromUrl}` : "";
@@ -1620,6 +1682,17 @@ async function saveClip(c) {
   await saveNote(n);
   return n;
 }
+
+/** Tells the clipper which notes exist, so "Save to" can list them. Only titles and types leave this page. */
+const postNotesIndex = debounce(() => {
+  if (document.documentElement.dataset.allnotesClipper !== "1") return;
+  const list = [...notes]
+    .filter((n) => !n.locked)
+    .sort((a, b) => (b.pinned - a.pinned) || (b.updatedAt - a.updatedAt))
+    .slice(0, 300)
+    .map((n) => ({ id: n.id, type: n.type, title: (n.title || plainText(n).split("\n")[0] || "").slice(0, 80) }));
+  window.postMessage({ type: "allnotes-notes-index", notes: list }, location.origin);
+}, 800);
 
 /** Receives waiting clips, saves each one once, and tells the extension which were saved. */
 async function receiveClips(clips) {
@@ -1645,8 +1718,9 @@ async function receiveClips(clips) {
 }
 
 window.addEventListener("message", (e) => {
-  if (e.source !== window || e.origin !== location.origin || e.data?.type !== "allnotes-ext-clips") return;
-  receiveClips(e.data.clips);
+  if (e.source !== window || e.origin !== location.origin) return;
+  if (e.data?.type === "allnotes-ext-clips") receiveClips(e.data.clips);
+  if (e.data?.type === "allnotes-ext-hello") postNotesIndex();
 });
 
 // ======================= Start =======================

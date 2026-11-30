@@ -2,7 +2,12 @@
 // Clips wait in a queue (chrome.storage) until the All Notes web app confirms it saved them,
 // so nothing is lost even if All Notes isn't open.
 
+import { activate, getLicense, isPro, recheck, removeLicense } from "./license.js";
+import { BUY_URL, GUMROAD_PRODUCT_ID, PRICE_LABEL } from "./config.js";
+
 const DEFAULT_APP_URL = "https://jsn01000111.github.io/allnotes-web/";
+/** Clips only Pro can make: all tabs, full article, screenshots, and adding to an existing note. */
+const PRO_KINDS = new Set(["tabs", "article", "screenshot"]);
 const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
 
 async function settings() {
@@ -85,9 +90,40 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       }
       reply({ ok: true });
     } else if (msg.type === "addClip") {
-      reply({ id: await addClip(msg.clip) });
+      const c = msg.clip || {};
+      if ((PRO_KINDS.has(c.kind) || c.targetId) && !(await isPro())) {
+        reply({ error: "pro" });
+      } else {
+        reply({ id: await addClip(c) });
+      }
     } else if (msg.type === "status") {
-      reply({ pending: (await getQueue()).length, ...(await settings()) });
+      const lic = await recheck();
+      const { notesIndex } = await chrome.storage.local.get({ notesIndex: [] });
+      reply({
+        pending: (await getQueue()).length,
+        ...(await settings()),
+        pro: !!lic?.active,
+        license: lic ? { email: lic.email, active: lic.active, problem: lic.problem || null, key: lic.key.slice(0, 4) + "…" + lic.key.slice(-4) } : null,
+        proForSale: !!GUMROAD_PRODUCT_ID,
+        buyUrl: BUY_URL,
+        priceLabel: PRICE_LABEL,
+        notesIndex,
+      });
+    } else if (msg.type === "activate") {
+      reply(await activate(msg.key));
+    } else if (msg.type === "removeLicense") {
+      await removeLicense();
+      reply({ ok: true });
+    } else if (msg.type === "notesIndex") {
+      // The All Notes page sends its note titles so the popup can offer "Add to an existing note".
+      await chrome.storage.local.set({ notesIndex: (msg.notes || []).slice(0, 300) });
+      reply({ ok: true });
+    } else if (msg.type === "screenshot") {
+      if (!(await isPro())) return reply({ error: "pro" });
+      reply(await screenshotVisible(msg.windowId, msg.page, msg.targetId));
+    } else if (msg.type === "areaSelected") {
+      // Sent by the selection overlay drawn on the page.
+      reply(await screenshotArea(sender.tab, msg));
     } else if (msg.type === "deliverNow") {
       await deliver();
       reply({ ok: true });
@@ -97,6 +133,54 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   })();
   return true; // reply asynchronously
 });
+
+// ---------------- Pro: screenshots ----------------
+
+function bytesToDataUrl(buf, mime) {
+  return `data:${mime};base64,${toBase64(buf)}`;
+}
+
+/** Saves what is visible in the tab right now as an Image note. */
+async function screenshotVisible(windowId, page, targetId) {
+  try {
+    const dataUrl = await chrome.tabs.captureVisibleTab(windowId, { format: "jpeg", quality: 90 });
+    const id = await addClip({
+      kind: "screenshot", url: page?.url || "", title: "Screenshot · " + (page?.title || ""),
+      image: { dataUrl, mime: "image/jpeg", name: "screenshot.jpg" }, targetId: targetId || null,
+    });
+    return { id };
+  } catch (e) {
+    return { error: "Chrome didn't allow a screenshot of this page (" + e.message + ")." };
+  }
+}
+
+/** The user dragged a box on the page: capture the tab and keep only that box. */
+async function screenshotArea(tab, msg) {
+  if (!tab || !(await isPro())) return { error: "pro" };
+  try {
+    const shot = await chrome.tabs.captureVisibleTab(tab.windowId, { format: "png" });
+    const bitmap = await createImageBitmap(await (await fetch(shot)).blob());
+    const scale = bitmap.width / (msg.viewportWidth || bitmap.width);
+    const sx = Math.max(0, Math.round(msg.rect.x * scale));
+    const sy = Math.max(0, Math.round(msg.rect.y * scale));
+    const sw = Math.min(bitmap.width - sx, Math.round(msg.rect.w * scale));
+    const sh = Math.min(bitmap.height - sy, Math.round(msg.rect.h * scale));
+    if (sw < 4 || sh < 4) return { error: "too small" };
+    const canvas = new OffscreenCanvas(sw, sh);
+    canvas.getContext("2d").drawImage(bitmap, sx, sy, sw, sh, 0, 0, sw, sh);
+    const blob = await canvas.convertToBlob({ type: "image/png" });
+    const dataUrl = bytesToDataUrl(await blob.arrayBuffer(), "image/png");
+    const id = await addClip({
+      kind: "screenshot", url: tab.url || "", title: "Screenshot · " + (tab.title || ""),
+      image: { dataUrl, mime: "image/png", name: "screenshot.png" }, targetId: msg.targetId || null,
+    });
+    return { id };
+  } catch (e) {
+    return { error: e.message };
+  }
+}
+
+chrome.runtime.onStartup?.addListener(() => { recheck().catch(() => {}); });
 
 chrome.tabs.onRemoved.addListener(async (tabId) => {
   const ids = await autoCloseTabs();

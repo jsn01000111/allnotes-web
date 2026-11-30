@@ -7,23 +7,57 @@
 <body>
   <header>
     <img src="icons/icon32.png" alt="" width="24" height="24">
-    <b>Save to All Notes</b>
+    <b class="grow">Save to All Notes</b>
+    <span id="proBadge" class="badge" hidden>⭐ PRO</span>
   </header>
 
   <section id="form">
     <div class="tabs">
       <button id="kindPage" class="on">🔗 Page</button>
-      <button id="kindText">📝 Selected text</button>
+      <button id="kindText">📝 Selection</button>
+      <button id="kindArticle">📰 Article <span class="star">⭐</span></button>
     </div>
     <label>Title<input id="title" placeholder="Title"></label>
     <div id="url" class="url"></div>
+    <label>Save to <span class="star">⭐</span>
+      <select id="target"><option value="">➕ New note</option></select>
+    </label>
     <label id="noteLabel">Note (optional)<textarea id="note" rows="4" placeholder="Why are you saving this?"></textarea></label>
+    <div id="articleInfo" class="muted small" hidden></div>
     <button id="save" class="primary">Save</button>
+
+    <div class="actions">
+      <button id="saveTabs">📑 Save all tabs <span class="star">⭐</span></button>
+      <button id="shot">📸 Screenshot <span class="star">⭐</span></button>
+    </div>
+    <div id="shotMenu" class="actions" hidden>
+      <button id="shotVisible">Visible part</button>
+      <button id="shotArea">Select an area</button>
+    </div>
+    <div id="formError" class="error small" hidden></div>
   </section>
 
   <section id="saved" hidden>
     <div class="ok">✅ Saved</div>
     <div class="muted" id="savedHow"></div>
+  </section>
+
+  <section id="proPanel" hidden>
+    <div class="proHead">⭐ All Notes Clipper Pro</div>
+    <ul class="proList">
+      <li>📑 Save all open tabs into one note</li>
+      <li>📸 Screenshots: the visible part or an area you select</li>
+      <li>📰 Save a full article's text to read offline</li>
+      <li>➕ Add clips to a note you already have</li>
+    </ul>
+    <div id="proSoon" class="muted small" hidden>Pro is coming soon.</div>
+    <button id="buy" class="primary" hidden>Buy Pro</button>
+    <label>Already bought it? Paste your license key
+      <input id="licenseKey" placeholder="XXXXXXXX-XXXXXXXX-XXXXXXXX-XXXXXXXX" autocomplete="off" spellcheck="false">
+    </label>
+    <button id="activate" class="wide">Activate</button>
+    <div id="proMsg" class="small"></div>
+    <button id="proBack" class="link">← Back</button>
   </section>
 
   <footer>
@@ -33,6 +67,7 @@
       <button id="settingsBtn" title="Settings">⚙</button>
     </div>
     <div id="settings" hidden>
+      <div id="licenseBox" class="licenseBox"></div>
       <label class="check"><input type="checkbox" id="instant"> Save instantly (opens All Notes for a moment in the background)</label>
       <button id="allowImages">Allow saving images</button>
       <div class="muted small">Right-click a picture → “Save image to All Notes” keeps the picture itself. Without this, only its address is saved.</div>

@@ -1,26 +1,63 @@
 {
   "manifest_version": 3,
   "name": "All Notes Clipper",
-  "version": "1.0.0",
-  "description": "Save pages, links, text and images to your All Notes web app.",
-  "icons": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png", "128": "icons/icon128.png" },
+  "version": "1.1.0",
+  "description": "Save web pages, selected text, links and images to All Notes with one click or a right-click.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
   "action": {
     "default_title": "Save to All Notes (Alt+Shift+S)",
     "default_popup": "popup.html",
-    "default_icon": { "16": "icons/icon16.png", "32": "icons/icon32.png" }
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png"
+    }
   },
-  "background": { "service_worker": "background.js", "type": "module" },
-  "permissions": ["activeTab", "contextMenus", "storage", "unlimitedStorage", "scripting"],
-  "host_permissions": ["https://jsn01000111.github.io/*", "http://localhost/*", "http://127.0.0.1/*"],
-  "optional_host_permissions": ["<all_urls>"],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "permissions": [
+    "activeTab",
+    "contextMenus",
+    "storage",
+    "unlimitedStorage",
+    "scripting"
+  ],
+  "host_permissions": [
+    "https://jsn01000111.github.io/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*"
+  ],
+  "optional_host_permissions": [
+    "<all_urls>"
+  ],
   "content_scripts": [
     {
-      "matches": ["https://jsn01000111.github.io/allnotes-web/*", "http://localhost/*", "http://127.0.0.1/*"],
-      "js": ["bridge.js"],
+      "matches": [
+        "https://jsn01000111.github.io/allnotes-web/*",
+        "http://localhost/*",
+        "http://127.0.0.1/*"
+      ],
+      "js": [
+        "bridge.js"
+      ],
       "run_at": "document_idle"
     }
   ],
   "commands": {
-    "_execute_action": { "suggested_key": { "default": "Alt+Shift+S" }, "description": "Open the All Notes clipper" }
-  }
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Alt+Shift+S"
+      },
+      "description": "Open the All Notes clipper"
+    }
+  },
+  "optional_permissions": [
+    "tabs"
+  ]
 }

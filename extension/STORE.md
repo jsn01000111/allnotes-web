@@ -66,7 +66,8 @@ Save the current web page, selected text, links and images into the user's All N
 | storage | Keeps saved clips in a local queue until the All Notes web app confirms it has stored them, and remembers the user's clipper settings. |
 | unlimitedStorage | Saved pictures are kept in the local queue until All Notes receives them; several large pictures can go over the default storage limit. |
 | Host permission (jsn01000111.github.io) | Runs a small script on the All Notes web app page only, to hand over the user's saved clips. It does not run on any other website. |
-| Optional host permission (all URLs) | Only requested when the user taps "Allow saving images". It lets the extension download the picture the user right-clicked so the image itself is saved, not just its address. |
+| Optional host permission (all URLs) | Only requested when the user taps "Allow saving images" (to download the picture they right-clicked) or activates a Pro license (to reach api.gumroad.com and check the license key). |
+| Optional permission: tabs (version 1.1+) | Only requested when the user taps "Save all tabs", to read the titles and addresses of the tabs in the current window and save them as one note. |
 
 **Remote code:** No, I am not using remote code.
 
@@ -91,6 +92,36 @@ Add a contact email and verify it. Submissions are blocked until it's verified.
 
 ## 6. Submit
 Press **Submit for review**. Reviews usually take a few days. Asking for few permissions helps it pass faster.
+
+## Selling Pro (version 1.1)
+
+Version 1.1 adds **All Notes Clipper Pro**, a one-time purchase on Gumroad:
+📑 save all tabs, 📸 screenshots (visible part or a selected area), 📰 full article text, ➕ add to an existing note.
+Saving pages, selected text, links and images stays free.
+
+1. Make a Gumroad account at gumroad.com and set up payouts (Settings → Payments: bank or PayPal).
+2. **New product** → type **Digital product** → name "All Notes Clipper Pro", price e.g. $4.99. Publish it.
+3. On the product's **Content** page: **Insert → License key**. Copy the **product ID** shown in that block.
+4. In `extension/config.js` fill in:
+   - `GUMROAD_PRODUCT_ID` = the product ID from step 3
+   - `BUY_URL` = the product's link, e.g. `https://jsn01000111.gumroad.com/l/clipper-pro`
+   - `PRICE_LABEL` = e.g. `$4.99 once`
+5. Make the store zip again (ask Claude, or zip the extension folder without the localhost lines in manifest.json).
+6. Dashboard → **Package → Upload new package**, update the description (Pro text below), then **Submit for review**.
+
+Add this to the store description:
+
+```
+⭐ PRO (one-time purchase)
+• Save all open tabs into one note
+• Screenshots: the visible part of a page, or an area you select
+• Save a full article's text to read offline
+• Add clips to a note you already have
+Buy from the clipper's ⚙ settings, then paste your license key. One key works on up to 5 computers.
+```
+
+On the **Privacy** tab, also tick **Personally identifiable information** (the purchase email Gumroad returns is kept
+in the extension), and add the justification for the **tabs** optional permission from the table above.
 
 ## After it's published
 - The store gives the extension a new permanent ID. Nothing in the web app depends on that ID, so it keeps working.
