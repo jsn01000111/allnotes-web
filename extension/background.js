@@ -4,6 +4,7 @@
 
 import { activate, getLicense, isPro, recheck, removeLicense } from "./license.js";
 import { BUY_URL, GUMROAD_PRODUCT_ID, PERSONAL_FULL, PRICE_LABEL } from "./config.js";
+import { areaPicker, articleToNote, extractArticle } from "./page-tools.js";
 
 const DEFAULT_APP_URL = "https://jsn01000111.github.io/allnotes-web/";
 /** Clips only Pro can make: all tabs, full article, screenshots, and adding to an existing note. */
@@ -212,16 +213,17 @@ async function openApp() {
 // Clicking the icon opens All Notes.
 chrome.action.onClicked.addListener(() => { openApp(); });
 
-/** Opens the save window for the current tab (Alt+Shift+S or the right-click menu). */
-async function openSaveWindow(tab) {
+/** Opens the save window for the current tab (Alt+Shift+S or the right-click menu). `query` adds e.g. "pro=1". */
+async function openSaveWindow(tab, query = "") {
+  const page = "popup.html" + (query ? "?" + query : "");
   try {
-    await chrome.action.setPopup({ popup: "popup.html" });
+    await chrome.action.setPopup({ popup: page });
     await chrome.action.openPopup();
   } catch {
     // Older Chrome, or no focused window: show it as a small window instead.
     const t = tab || (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0];
     await chrome.windows.create({
-      url: "popup.html?tab=" + (t?.id ?? ""), type: "popup", width: 380, height: 640, focused: true,
+      url: "popup.html?tab=" + (t?.id ?? "") + (query ? "&" + query : ""), type: "popup", width: 380, height: 660, focused: true,
     }).catch(() => {});
   } finally {
     // Back to "click = open All Notes" (the open save window stays open).
@@ -235,17 +237,62 @@ chrome.commands.onCommand.addListener((command, tab) => {
 
 // ---------------- right-click menu ----------------
 
-chrome.runtime.onInstalled.addListener((details) => {
+const ALL = ["page", "selection", "link", "image"];
+const TYPE_ICONS = {
+  TEXT: "📝", CHECKLIST: "☑️", CODE: "💻", LINK: "🔗", IMAGE: "🖼️", VIDEO: "🎬", AUDIO: "🎵", FILE: "📎",
+  FINANCE: "🏦", COOKING: "🍲", EXPENSES: "🧾", REMINDER: "⏰",
+};
+const MENU_NOTES = 12;
+let menuKey = "";
+
+/** Builds the right-click menu. Pro items show when Pro is on (or on sale, marked ⭐). */
+async function buildMenus(force = false) {
+  const pro = await isPro();
+  const showPro = pro || !!GUMROAD_PRODUCT_ID;
+  const star = pro ? "" : " ⭐";
+  const { notesIndex } = await chrome.storage.local.get({ notesIndex: [] });
+  const notes = (notesIndex || []).slice(0, MENU_NOTES);
+  const key = JSON.stringify([pro, showPro, notes.map((n) => [n.id, n.title, n.type])]);
+  if (!force && key === menuKey) return;
+  menuKey = key;
+  await chrome.contextMenus.removeAll();
+  const add = (o) => chrome.contextMenus.create(o, () => void chrome.runtime.lastError);
+  add({ id: "page", title: "Save page to All Notes", contexts: ["page"] });
+  add({ id: "selection", title: "Save selected text to All Notes", contexts: ["selection"] });
+  add({ id: "link", title: "Save link to All Notes", contexts: ["link"] });
+  add({ id: "image", title: "Save image to All Notes", contexts: ["image"] });
+  if (showPro) {
+    add({ id: "sep1", type: "separator", contexts: ALL });
+    add({ id: "to", title: "Add to a note" + star, contexts: ALL });
+    if (pro) {
+      if (notes.length) {
+        for (const n of notes) {
+          add({ id: "to:" + n.id, parentId: "to", title: `${TYPE_ICONS[n.type] || "📄"} ${(n.title || "Untitled").slice(0, 50)}`, contexts: ALL });
+        }
+        add({ id: "to-sep", parentId: "to", type: "separator", contexts: ALL });
+      }
+      add({ id: "to-more", parentId: "to", title: notes.length ? "Other note…" : "Open All Notes once to list your notes", contexts: ALL });
+    }
+    add({ id: "article", title: "Save full article" + star, contexts: ["page", "selection"] });
+    add({ id: "shot", title: "Screenshot" + star, contexts: ALL });
+    if (pro) {
+      add({ id: "shot-visible", parentId: "shot", title: "Visible part of the page", contexts: ALL });
+      add({ id: "shot-area", parentId: "shot", title: "Select an area…", contexts: ALL });
+    }
+    add({ id: "tabs", title: "Save all tabs in this window" + star, contexts: ["page"] });
+  }
+  add({ id: "sep2", type: "separator", contexts: ALL });
+  add({ id: "more", title: "More save options…  (Alt+Shift+S)", contexts: ALL });
+}
+
+chrome.runtime.onInstalled.addListener(() => {
   chrome.action.setPopup({ popup: "" }).catch(() => {});
-  chrome.contextMenus.removeAll(() => {
-    chrome.contextMenus.create({ id: "page", title: "Save page to All Notes", contexts: ["page"] });
-    chrome.contextMenus.create({ id: "selection", title: "Save selected text to All Notes", contexts: ["selection"] });
-    chrome.contextMenus.create({ id: "link", title: "Save link to All Notes", contexts: ["link"] });
-    chrome.contextMenus.create({ id: "image", title: "Save image to All Notes", contexts: ["image"] });
-    chrome.contextMenus.create({ id: "sep", type: "separator", contexts: ["page", "selection", "link", "image"] });
-    chrome.contextMenus.create({ id: "more", title: "More save options…  (Alt+Shift+S)", contexts: ["page", "selection", "link", "image"] });
-  });
+  buildMenus(true);
   setQueue([]).catch(() => {});
+});
+chrome.runtime.onStartup.addListener(() => { buildMenus(true); });
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && (changes.notesIndex || changes.license)) buildMenus();
 });
 
 function toBase64(buf) {
@@ -272,23 +319,87 @@ async function fetchImage(src) {
   return { dataUrl: `data:${mime};base64,${toBase64(buf)}`, mime };
 }
 
-chrome.contextMenus.onClicked.addListener(async (info, tab) => {
-  if (info.menuItemId === "more") return openSaveWindow(tab);
-  const page = { url: tab?.url || info.pageUrl || "", title: tab?.title || "" };
-  if (info.menuItemId === "page") {
-    await addClip({ kind: "page", ...page });
-  } else if (info.menuItemId === "selection") {
-    await addClip({ kind: "selection", ...page, text: info.selectionText || "" });
-  } else if (info.menuItemId === "link") {
-    await addClip({ kind: "link", url: info.linkUrl, title: info.selectionText || "", fromUrl: page.url, fromTitle: page.title });
-  } else if (info.menuItemId === "image") {
+/** The highlighted text with its line breaks (the menu's own copy loses them). */
+async function selectedText(tab, fallback) {
+  try {
+    const [res] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: () => String(getSelection()) });
+    return (res?.result || "").trim() || fallback || "";
+  } catch {
+    return fallback || "";
+  }
+}
+
+/** What a right-click on this spot should save: the selection, the link, the picture, or the page. */
+async function clipFromClick(info, tab, page) {
+  if (info.selectionText) return { kind: "selection", ...page, text: await selectedText(tab, info.selectionText) };
+  if (info.linkUrl) return { kind: "link", url: info.linkUrl, title: "", fromUrl: page.url, fromTitle: page.title };
+  if (info.srcUrl && info.mediaType === "image") {
     const img = await fetchImage(info.srcUrl).catch(() => null);
     if (img) {
       const name = decodeURIComponent((info.srcUrl.split("?")[0].split("/").pop() || "image").slice(0, 80)) || "image";
-      await addClip({ kind: "image", ...page, image: { ...img, name } });
-    } else {
-      // Not allowed to download it: save the picture's address instead.
-      await addClip({ kind: "link", url: info.srcUrl, title: "Image from " + (page.title || page.url), fromUrl: page.url, fromTitle: page.title });
+      return { kind: "image", ...page, image: { ...img, name } };
+    }
+    // Not allowed to download it: save the picture's address instead.
+    return { kind: "link", url: info.srcUrl, title: "Image from " + (page.title || page.url), fromUrl: page.url, fromTitle: page.title };
+  }
+  return { kind: "page", ...page };
+}
+
+const PRO_MENU = new Set(["to", "to-more", "article", "shot", "shot-visible", "shot-area", "tabs"]);
+
+async function onMenuClick(info, tab) {
+  const id = String(info.menuItemId);
+  if (id === "more" || id === "to-more") return openSaveWindow(tab);
+  if ((PRO_MENU.has(id) || id.startsWith("to:")) && !(await isPro())) return openSaveWindow(tab, "pro=1");
+  const page = { url: tab?.url || info.pageUrl || "", title: tab?.title || "" };
+
+  if (id === "page") return addClip({ kind: "page", ...page });
+  if (id === "selection") return addClip({ kind: "selection", ...page, text: await selectedText(tab, info.selectionText) });
+  if (id === "link") return addClip({ kind: "link", url: info.linkUrl, title: info.selectionText || "", fromUrl: page.url, fromTitle: page.title });
+  if (id === "image") return addClip(await clipFromClick({ srcUrl: info.srcUrl, mediaType: "image" }, tab, page));
+
+  if (id.startsWith("to:")) {
+    const clip = await clipFromClick(info, tab, page);
+    return addClip({ ...clip, targetId: id.slice(3) });
+  }
+  if (id === "article") {
+    try {
+      const [res] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: extractArticle });
+      const a = res?.result;
+      if (!a?.blocks?.length) return flashError();
+      const { text, spans } = articleToNote(a, page.url, "");
+      return addClip({ kind: "article", url: page.url, title: a.title || page.title, text, spans });
+    } catch {
+      return flashError();
     }
   }
-});
+  if (id === "shot-visible") {
+    const r = await screenshotVisible(tab.windowId, page, null);
+    if (r.error) flashError();
+    return;
+  }
+  if (id === "shot-area") {
+    try {
+      await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: areaPicker, args: [null] });
+    } catch {
+      flashError();
+    }
+    return;
+  }
+  if (id === "tabs") {
+    // Reading other tabs needs Chrome's "tabs" permission; it can only be granted from the save window.
+    if (!(await chrome.permissions.contains({ permissions: ["tabs"] }))) return openSaveWindow(tab, "do=tabs");
+    const tabs = (await chrome.tabs.query({ windowId: tab.windowId })).filter((t) => /^https?:/.test(t.url || ""));
+    if (!tabs.length) return flashError();
+    const when = new Date().toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" });
+    return addClip({ kind: "tabs", title: `${tabs.length} tabs · ${when}`, url: "", links: tabs.map((t) => ({ url: t.url, title: t.title || "" })) });
+  }
+}
+chrome.contextMenus.onClicked.addListener(onMenuClick);
+self.__clipper = { buildMenus, onMenuClick }; // used by automated tests
+
+async function flashError() {
+  await chrome.action.setBadgeBackgroundColor({ color: "#C62828" });
+  await chrome.action.setBadgeText({ text: "!" });
+  setTimeout(async () => setQueue(await getQueue()), 2500);
+}

@@ -118,6 +118,7 @@ Add this to the store description:
 • Screenshots: the visible part of a page, or an area you select
 • Save a full article's text to read offline
 • Add clips to a note you already have
+• All of these also from the right-click menu: Add to a note ▸, Save full article, Screenshot ▸, Save all tabs
 Buy from the clipper's ⚙ settings, then paste your license key. One key works on up to 5 computers.
 ```
 

@@ -43,3 +43,4 @@ button.link { background: none; padding: 6px 0; color: var(--primary); }
 #proMsg { margin-top: 6px; min-height: 1em; }
 [hidden] { display: none !important; }
 body.noPro .proOnly { display: none !important; }
+.highlight { outline: 2px solid var(--primary); }

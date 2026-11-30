@@ -1694,8 +1694,14 @@ const postNotesIndex = debounce(() => {
   window.postMessage({ type: "allnotes-notes-index", notes: list }, location.origin);
 }, 800);
 
-/** Receives waiting clips, saves each one once, and tells the extension which were saved. */
-async function receiveClips(clips) {
+/** Receives waiting clips, saves each one once, and tells the extension which were saved.
+ *  Batches are handled one after another, so a clip sent twice in quick succession is still saved once. */
+let clipChain = Promise.resolve();
+function receiveClips(clips) {
+  clipChain = clipChain.then(() => receiveClipsNow(clips)).catch(() => {});
+  return clipChain;
+}
+async function receiveClipsNow(clips) {
   const seen = new Set((await dbGet("meta", "clipIds")) || []);
   const done = [];
   let added = 0;
