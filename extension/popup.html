@@ -15,18 +15,18 @@
     <div class="tabs">
       <button id="kindPage" class="on">🔗 Page</button>
       <button id="kindText">📝 Selection</button>
-      <button id="kindArticle">📰 Article <span class="star">⭐</span></button>
+      <button id="kindArticle" class="proOnly">📰 Article <span class="star">⭐</span></button>
     </div>
     <label>Title<input id="title" placeholder="Title"></label>
     <div id="url" class="url"></div>
-    <label>Save to <span class="star">⭐</span>
+    <label class="proOnly">Save to <span class="star">⭐</span>
       <select id="target"><option value="">➕ New note</option></select>
     </label>
     <label id="noteLabel">Note (optional)<textarea id="note" rows="4" placeholder="Why are you saving this?"></textarea></label>
     <div id="articleInfo" class="muted small" hidden></div>
     <button id="save" class="primary">Save</button>
 
-    <div class="actions">
+    <div class="actions proOnly">
       <button id="saveTabs">📑 Save all tabs <span class="star">⭐</span></button>
       <button id="shot">📸 Screenshot <span class="star">⭐</span></button>
     </div>

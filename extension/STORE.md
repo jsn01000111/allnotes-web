@@ -2,8 +2,8 @@
 
 Copy each part below into the matching field in the Chrome Web Store Developer Dashboard.
 
-Upload this file: **allnotes-clipper-store.zip**. It is the same extension as the one in this folder, minus the
-localhost addresses used for testing.
+Upload this file: **allnotes-clipper-store.zip** (version 1.1.0). It is the same extension as the one in this folder, minus the
+localhost addresses used for testing. Pro stays hidden until `config.js` has your Gumroad product ID.
 
 ---
 
@@ -26,7 +26,8 @@ WHAT YOU CAN SAVE
 • Pictures: right-click an image → Save image to All Notes (turn on "Allow saving images" in the clipper settings to keep the picture itself, not just its address)
 
 HOW IT WORKS
-• Click the toolbar button or press Alt+Shift+S
+• Press Alt+Shift+S (or right-click → More save options) to open the save window
+• Click the toolbar icon to open All Notes and see everything you saved
 • Add a title or note if you like, then press Save
 • Clips go straight into All Notes. If All Notes isn't open, it opens quietly in the background for a moment, saves the clip, then closes
 • Nothing is lost: clips wait safely until All Notes confirms they are saved
@@ -60,7 +61,7 @@ Save the current web page, selected text, links and images into the user's All N
 
 | Permission | Justification to paste |
 |---|---|
-| activeTab | Reads the title and address of the current tab when the user clicks the toolbar button or uses the shortcut, so the page can be saved as a note. |
+| activeTab | Reads the title and address of the current tab when the user presses the Alt+Shift+S shortcut or uses the right-click menu, so the page can be saved as a note. |
 | scripting | Used together with activeTab to read the text the user has selected on the current page when they open the clipper, so they can save it as a note. |
 | contextMenus | Adds right-click menu items: Save page, Save selected text, Save link and Save image to All Notes. |
 | storage | Keeps saved clips in a local queue until the All Notes web app confirms it has stored them, and remembers the user's clipper settings. |

@@ -129,6 +129,8 @@ async function refreshStatus() {
   $("appUrl").value = status.appUrl;
   $("proBadge").hidden = !status.pro;
   document.body.classList.toggle("pro", !!status.pro);
+  // Until Pro is on sale, keep the window simple: no Pro buttons at all.
+  document.body.classList.toggle("noPro", !status.pro && !status.proForSale);
   renderLicenseBox();
   return status;
 }
@@ -165,7 +167,7 @@ function renderLicenseBox() {
     };
   } else {
     box.innerHTML = `${lic?.problem ? `<div class="error small">Pro was turned off: ${escapeHtml(lic.problem)}</div>` : ""}
-      <button id="getPro">⭐ Get Pro</button>`;
+      <button id="getPro" class="proOnly">⭐ Get Pro</button>`;
     $("getPro").onclick = showPro;
   }
 }
@@ -343,15 +345,7 @@ $("shotArea").onclick = async () => {
 // ---------------- footer ----------------
 
 $("open").onclick = async () => {
-  const { appUrl } = status;
-  const [existing] = await chrome.tabs.query({ url: appUrl + "*" });
-  if (existing) {
-    await chrome.tabs.update(existing.id, { active: true });
-    await chrome.windows.update(existing.windowId, { focused: true });
-    chrome.runtime.sendMessage({ type: "deliverNow" });
-  } else {
-    await chrome.tabs.create({ url: appUrl });
-  }
+  await chrome.runtime.sendMessage({ type: "openApp" });
   window.close();
 };
 

@@ -25,7 +25,8 @@ To update later, upload the changed files again (same names) and commit.
 
 Save from any website into All Notes, in Chrome or Edge:
 
-- **Toolbar button** (or **Alt+Shift+S**): save the page with a title and note, or save the text you highlighted
+- **Alt+Shift+S** (or right-click → *More save options*): save the page with a title and note, or save the text you highlighted
+- **Click the clipper icon** to open All Notes
 - **Right-click**: *Save page*, *Save selected text*, *Save link*, *Save image* (the picture itself goes into an Images note)
 - **⭐ Pro** (one-time purchase on Gumroad): save all open tabs into one note, screenshots (visible part or a
   selected area), full article text for offline reading, and "Save to" an existing note

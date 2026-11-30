@@ -124,6 +124,9 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     } else if (msg.type === "areaSelected") {
       // Sent by the selection overlay drawn on the page.
       reply(await screenshotArea(sender.tab, msg));
+    } else if (msg.type === "openApp") {
+      await openApp();
+      reply({ ok: true });
     } else if (msg.type === "deliverNow") {
       await deliver();
       reply({ ok: true });
@@ -187,14 +190,59 @@ chrome.tabs.onRemoved.addListener(async (tabId) => {
   if (ids.includes(tabId)) await chrome.storage.session.set({ autoClose: [] });
 });
 
+// ---------------- toolbar icon and shortcut ----------------
+
+/** Brings the All Notes tab to the front, or opens All Notes. */
+async function openApp() {
+  const { appUrl } = await settings();
+  const [existing] = await chrome.tabs.query({ url: appUrl + "*" });
+  if (existing) {
+    await chrome.tabs.update(existing.id, { active: true });
+    await chrome.windows.update(existing.windowId, { focused: true });
+    // A tab we opened only to deliver clips is now the user's; don't auto-close it.
+    const ids = await autoCloseTabs();
+    if (ids.includes(existing.id)) await chrome.storage.session.set({ autoClose: [] });
+    deliver();
+  } else {
+    await chrome.tabs.create({ url: appUrl });
+  }
+}
+
+// Clicking the icon opens All Notes.
+chrome.action.onClicked.addListener(() => { openApp(); });
+
+/** Opens the save window for the current tab (Alt+Shift+S or the right-click menu). */
+async function openSaveWindow(tab) {
+  try {
+    await chrome.action.setPopup({ popup: "popup.html" });
+    await chrome.action.openPopup();
+  } catch {
+    // Older Chrome, or no focused window: show it as a small window instead.
+    const t = tab || (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0];
+    await chrome.windows.create({
+      url: "popup.html?tab=" + (t?.id ?? ""), type: "popup", width: 380, height: 640, focused: true,
+    }).catch(() => {});
+  } finally {
+    // Back to "click = open All Notes" (the open save window stays open).
+    setTimeout(() => chrome.action.setPopup({ popup: "" }).catch(() => {}), 300);
+  }
+}
+
+chrome.commands.onCommand.addListener((command, tab) => {
+  if (command === "open-clipper") openSaveWindow(tab);
+});
+
 // ---------------- right-click menu ----------------
 
-chrome.runtime.onInstalled.addListener(() => {
+chrome.runtime.onInstalled.addListener((details) => {
+  chrome.action.setPopup({ popup: "" }).catch(() => {});
   chrome.contextMenus.removeAll(() => {
     chrome.contextMenus.create({ id: "page", title: "Save page to All Notes", contexts: ["page"] });
     chrome.contextMenus.create({ id: "selection", title: "Save selected text to All Notes", contexts: ["selection"] });
     chrome.contextMenus.create({ id: "link", title: "Save link to All Notes", contexts: ["link"] });
     chrome.contextMenus.create({ id: "image", title: "Save image to All Notes", contexts: ["image"] });
+    chrome.contextMenus.create({ id: "sep", type: "separator", contexts: ["page", "selection", "link", "image"] });
+    chrome.contextMenus.create({ id: "more", title: "More save options…  (Alt+Shift+S)", contexts: ["page", "selection", "link", "image"] });
   });
   setQueue([]).catch(() => {});
 });
@@ -224,6 +272,7 @@ async function fetchImage(src) {
 }
 
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
+  if (info.menuItemId === "more") return openSaveWindow(tab);
   const page = { url: tab?.url || info.pageUrl || "", title: tab?.title || "" };
   if (info.menuItemId === "page") {
     await addClip({ kind: "page", ...page });

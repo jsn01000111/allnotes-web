@@ -10,8 +10,7 @@
     "128": "icons/icon128.png"
   },
   "action": {
-    "default_title": "Save to All Notes (Alt+Shift+S)",
-    "default_popup": "popup.html",
+    "default_title": "Open All Notes  ·  Alt+Shift+S to save this page",
     "default_icon": {
       "16": "icons/icon16.png",
       "32": "icons/icon32.png"
@@ -50,11 +49,11 @@
     }
   ],
   "commands": {
-    "_execute_action": {
+    "open-clipper": {
       "suggested_key": {
         "default": "Alt+Shift+S"
       },
-      "description": "Open the All Notes clipper"
+      "description": "Save this page to All Notes (opens the save window)"
     }
   },
   "optional_permissions": [
