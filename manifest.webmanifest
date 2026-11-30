@@ -1,0 +1,13 @@
+{
+  "name": "All Notes",
+  "short_name": "All Notes",
+  "description": "All Notes on the web. Merges with the All Notes Android app through backup files.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f7f6fb",
+  "theme_color": "#5B5BD6",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

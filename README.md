@@ -1,0 +1,80 @@
+# All Notes — web version
+
+The browser version of the **All Notes** Android app. Use it at work or on any computer,
+save web pages with a bookmarklet, and **merge** your notes with the phone app.
+
+- Works in Chrome, Edge, Firefox and Safari, on computers and phones
+- Works offline after the first visit, and can be installed like an app (Chrome/Edge: ⊕ install icon in the address bar)
+- Your notes stay **in your browser**. Nothing is sent to any server. GitHub only hosts the page.
+
+## Put it on GitHub Pages (free, about 5 minutes)
+
+1. Sign in at **github.com** → **+** (top right) → **New repository**.
+   Name it `allnotes-web`, choose **Public**, click **Create repository**.
+2. On the new repository page click **uploading an existing file**.
+   Drag in **all the files from this folder** (`index.html`, `app.js`, `zip.js`, `styles.css`, `sw.js`,
+   `manifest.webmanifest`, `icon.svg`, `.nojekyll`, `README.md`) → **Commit changes**.
+3. Go to **Settings → Pages**. Under *Build and deployment* choose **Deploy from a branch**,
+   branch **main**, folder **/ (root)** → **Save**.
+4. Wait about 1 minute. Your app is at:
+   **`https://jsn01000111.github.io/allnotes-web/`**
+
+To update later, upload the changed files again (same names) and commit.
+
+## The bookmarklet (save any page with one click)
+
+1. Open your All Notes web page → **❓ Help**.
+2. Drag the **📌 Save to All Notes** button to your bookmarks bar.
+   *(Phone or dragging doesn't work: tap **Copy**, make a new bookmark, paste the code as its address.)*
+3. On any website, click the bookmark. A small window saves the page as a **Link note**,
+   including any text you highlighted, then closes by itself.
+
+The bookmarklet is made for **your** page address, so set it up from your own GitHub Pages link.
+
+## Merge with the phone app
+
+All Notes on the web and on the phone use the **same backup file**, a `.zip` with
+`notes.json` plus a `media/` folder.
+
+| Direction | On the source | On the destination |
+|---|---|---|
+| **Web → phone** | Web: **⬇ Export** (save the .zip, e.g. into Google Drive) | Phone: ☁ → **Import / restore backup** → pick the .zip → **Merge** |
+| **Phone → web** | Phone: ☁ → **Save backup to Google Drive** | Web: **⬆ Import** → pick the .zip → **Merge** |
+
+- **Merge** keeps notes that exist in only one place. When the same note was changed in both, the **newer** one wins.
+- Merge does **not** delete. A note you delete on one side comes back if the other side still has it.
+  Delete it in both places, or use **Replace all** once.
+- The red number on **⬇ Export** shows how many notes changed in this browser since your last export.
+- In Chrome/Edge, Export lets you pick the folder. If you use **Google Drive for desktop**, save straight
+  into your Drive folder and the phone can import it right away.
+
+## What you can do on the web
+
+| Note type | On the web |
+|---|---|
+| Text | Create and edit, with **formatting** (bold, italic, underline, strikethrough, heading, bullets, colors, highlight). Formatting from the phone is kept |
+| Checklist | Create, tick, add, remove, clear done |
+| Code | Create and edit, language, paste and copy all, Tab key |
+| Link | One or many links, paste several at once, previews made by the phone are shown |
+| Images | Upload, gallery grid, full-screen viewer (← → or swipe), download, delete |
+| Video / Audio / Files | Upload, play in the note, download, delete |
+| Finance, Cooking, Expenses, Reminder | Shown here, edited in the phone app |
+| Locked notes | Content hidden until you tap "Show anyway" |
+
+## Files
+
+```
+index.html            page layout
+app.js                the app (notes, editors, import/export, bookmarklet)
+zip.js                reads/writes backup .zip files (no libraries)
+styles.css            light and dark design
+sw.js                 offline support
+manifest.webmanifest  install as an app
+icon.svg              icon
+.nojekyll             tells GitHub Pages to serve files as they are
+```
+
+## License
+
+Copyright (c) 2026 jsn01000111. **All rights reserved.** See [LICENSE](LICENSE).
+The code may be viewed but not copied, changed or reused without written permission.

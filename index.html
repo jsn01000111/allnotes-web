@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>All Notes</title>
+  <meta name="description" content="All Notes on the web — merges with the All Notes Android app through backup files.">
+  <meta name="theme-color" content="#5B5BD6">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon.svg">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><img src="icon.svg" alt="" width="28" height="28"> All Notes</div>
+    <input id="search" type="search" placeholder="Search all notes" aria-label="Search">
+    <div class="actions">
+      <button id="btnImport" title="Import a backup (from the phone app or another browser)">⬆ Import</button>
+      <button id="btnExport" title="Export backup">⬇ Export <span id="exportBadge" class="badge" hidden></span></button>
+      <button id="btnHelp" title="Bookmarklet & how to merge with the app">❓ Help</button>
+      <button id="btnTheme" title="Theme">🌓</button>
+    </div>
+  </header>
+
+  <nav id="chips" class="chips"></nav>
+  <main id="grid" class="grid"></main>
+
+  <button id="btnNew" class="fab">＋ New</button>
+  <div id="newMenu" class="newmenu"></div>
+
+  <input id="importFile" type="file" accept=".zip,.json,application/zip,application/json" hidden>
+
+  <div id="editor" class="editor"></div>
+  <div id="viewer" class="viewer"></div>
+  <div id="clipDone" class="clipdone"></div>
+
+  <div id="importDialog" class="dialog">
+    <div class="dialog-box">
+      <h3>Import backup</h3>
+      <p><b>Merge</b> keeps the notes here and adds the ones from the backup. If a note is in both, the newer version wins.</p>
+      <p><b>Replace all</b> deletes the notes in this browser and puts the backup in their place.</p>
+      <div class="row end">
+        <button data-choice="cancel">Cancel</button>
+        <button data-choice="replace" class="danger-text">Replace all</button>
+        <button data-choice="merge" class="primary">Merge</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="help" class="dialog">
+    <div class="dialog-box wide">
+      <h3>📌 Save any web page with one click</h3>
+      <p>Drag this button to your browser's bookmarks bar:</p>
+      <p><a id="bmLink" class="bm" href="#">📌 Save to All Notes</a></p>
+      <p class="muted small">On any website, click it to save the page as a Link note (with any text you highlighted).
+        On phones or if dragging doesn't work: make a new bookmark and paste this as its address:</p>
+      <div class="row"><input id="bmCode" class="grow" readonly><button id="copyBm">Copy</button></div>
+
+      <h3>🔄 Merge with the phone app</h3>
+      <ol>
+        <li><b>Web → phone:</b> here tap <b>⬇ Export</b> and save the .zip (for example into Google Drive).
+          On the phone: All Notes → ☁ → <b>Import / restore backup</b> → <b>Merge</b>.</li>
+        <li><b>Phone → web:</b> on the phone: ☁ → <b>Save backup to Google Drive</b>.
+          Here tap <b>⬆ Import</b>, pick that .zip → <b>Merge</b>.</li>
+      </ol>
+      <p class="muted small">Merge never deletes: notes only in one place are kept, and when a note was changed in both places the newer one wins.
+        The number on ⬇ Export shows how many notes changed here since your last export.</p>
+
+      <h3>What works here</h3>
+      <p class="muted small">Create and edit Text (with formatting), Checklist, Code, Link, Images, Video, Audio and Files.
+        Finance, Cooking, Expenses and Reminder notes from the phone are shown here and edited in the app.
+        Your notes stay in this browser (nothing is sent to a server) until you export them.</p>
+      <div class="row end"><button data-close class="primary">Close</button></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status"></div>
+</body>
+</html>
