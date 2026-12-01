@@ -273,3 +273,6 @@ body.has-mini .fab { bottom: 80px; }
 .code-wrap { position: relative; }
 .code-wrap.full { position: fixed; }
 .code-wrap.full .code-exit { display: block; }
+.ok-line { color: #2e7d32; font-weight: 600; }
+.howlist { padding-left: 20px; } .howlist li { margin: 6px 0; }
+#clipperInstall[hidden], #clipperHow[hidden] { display: none; }

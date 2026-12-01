@@ -2206,7 +2206,10 @@ async function handleClip() {
 function openHelp() {
   const h = $("#help");
   const installed = document.documentElement.dataset.allnotesClipper === "1";
-  $("#clipperState").textContent = installed ? "✅ The clipper is installed in this browser." : "";
+  $("#clipperState").textContent = "";
+  // With the clipper installed, show how to use it instead of how to install it.
+  $("#clipperHow").hidden = !installed;
+  $("#clipperInstall").hidden = installed;
   $("#bmLink").href = bookmarkletCode();
   $("#bmCode").value = bookmarkletCode();
   h.classList.add("open");

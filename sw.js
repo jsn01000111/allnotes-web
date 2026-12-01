@@ -1,5 +1,5 @@
 // Lets All Notes open without internet after the first visit.
-const CACHE = "allnotes-web-v6";
+const CACHE = "allnotes-web-v7";
 const FILES = ["./", "index.html", "app.js", "zip.js", "styles.css", "icon.svg", "manifest.webmanifest"];
 
 self.addEventListener("install", (e) => {
