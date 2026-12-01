@@ -21,7 +21,10 @@ save web pages with a bookmarklet, and **merge** your notes with the phone app.
 
 To update later, upload the changed files again (same names) and commit.
 
-## Chrome extension: All Notes Clipper (recommended)
+## Chrome extension
+
+**Install from the Chrome Web Store:** https://chromewebstore.google.com/detail/dkaflcobibgncoecjgdliokbimfcaggp
+: All Notes Clipper (recommended)
 
 Save from any website into All Notes, in Chrome or Edge:
 
