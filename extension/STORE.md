@@ -15,9 +15,9 @@ Dashboard → **Items** → **New item** → upload `allnotes-clipper-store.zip`
 **Description** (the short summary comes from the manifest automatically)
 
 ```
-Save anything from the web into All Notes with one click.
+Save anything from the web into All Notes with a shortcut or a right-click.
 
-All Notes Clipper is the companion to the All Notes web app (https://jsn01000111.github.io/allnotes-web/), a private, all-in-one notes app that also syncs with the All Notes phone app through backups.
+All Notes Clipper is the companion to the All Notes web app (https://jsn01000111.github.io/allnotes-web/), a private, all-in-one notes app for text, checklists, code, links, photos, music, loans, recipes, expenses and reminders. It also merges with the All Notes phone app through backups.
 
 WHAT YOU CAN SAVE
 • Whole pages: title, address and your own note
@@ -27,9 +27,9 @@ WHAT YOU CAN SAVE
 
 HOW IT WORKS
 • Press Alt+Shift+S (or right-click → More save options) to open the save window
-• Click the toolbar icon to open All Notes and see everything you saved
 • Add a title or note if you like, then press Save
-• Clips go straight into All Notes. If All Notes isn't open, it opens quietly in the background for a moment, saves the clip, then closes
+• Click the toolbar icon to open All Notes and see everything you saved
+• If All Notes isn't open, it opens quietly in the background for a moment, saves the clip, then closes
 • Nothing is lost: clips wait safely until All Notes confirms they are saved
 
 PRIVATE BY DESIGN
