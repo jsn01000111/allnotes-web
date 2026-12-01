@@ -44,7 +44,7 @@ Saved pages become Link notes, selected text becomes Text notes, and pictures be
 **Language:** English
 
 **Store icon (128×128):** `icons/icon128.png`
-**Screenshots (1280×800):** `store-shot1.png` … `store-shot4.png` now; add `store-shot5-pro.png` (select-area screenshot, Pro) with the Pro update
+**Screenshots (1280×800), in this order:** `store-shot1.png` (every note type), `store-shot2.png` (edit a clip), `store-shot3.png` (right-click text), `store-shot4.png` (save highlighted text), `store-shot5.png` (settings). With the Pro update you can swap one for `store-pro-select-area.png`.
 **Small promo tile (440×280):** `store-promo-440x280.png`
 
 **Official URL / Homepage:** https://jsn01000111.github.io/allnotes-web/
