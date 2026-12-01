@@ -44,7 +44,7 @@ Saved pages become Link notes, selected text becomes Text notes, and pictures be
 **Language:** English
 
 **Store icon (128×128):** `icons/icon128.png`
-**Screenshots (1280×800):** `store-shot1.png`, `store-shot2.png`, `store-shot3.png`
+**Screenshots (1280×800):** `store-shot1.png` … `store-shot4.png` now; add `store-shot5-pro.png` (select-area screenshot, Pro) with the Pro update
 **Small promo tile (440×280):** `store-promo-440x280.png`
 
 **Official URL / Homepage:** https://jsn01000111.github.io/allnotes-web/
