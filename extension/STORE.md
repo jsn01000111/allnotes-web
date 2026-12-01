@@ -17,13 +17,27 @@ Dashboard → **Items** → **New item** → upload `allnotes-clipper-store.zip`
 ```
 Save anything from the web into All Notes with a shortcut or a right-click.
 
-All Notes Clipper is the companion to the All Notes web app (https://jsn01000111.github.io/allnotes-web/), a private, all-in-one notes app for text, checklists, code, links, photos, music, loans, recipes, expenses and reminders. It also merges with the All Notes phone app through backups.
+All Notes Clipper is the companion to the All Notes web app (https://jsn01000111.github.io/allnotes-web/), a free, private, all-in-one notes app that also merges with the All Notes phone app through backups.
 
-WHAT YOU CAN SAVE
+ONE APP, EVERY KIND OF NOTE
+• 📝 Text – bold, italic, underline, headings, lists, colors and highlights
+• ☑️ Checklist – tick items off as you go
+• 💻 Code – syntax colors, line numbers, detects the language, save as a file
+• 🔗 Links – many links in one note, with titles and previews
+• 🖼️ Photos – gallery with a full-screen viewer
+• 🎬 Video – plays right inside the note
+• 🎵 Audio – a playlist player: play all, shuffle, repeat, record from your mic, keeps playing while you browse
+• 📎 Files – keep documents and any other file
+• 🏦 Finance – loans and debts, payments, % paid, next due date, payoff estimate
+• 🍲 Cooking – ingredients and steps with photos, plus a step-by-step cooking mode with timers
+• 🧾 Expenses – quick add by category, monthly budget, totals, export to CSV
+• ⏰ Reminder – date, time and repeat
+
+WHAT THE CLIPPER SAVES
 • Whole pages: title, address and your own note
 • Selected text: highlight a paragraph, right-click → Save selected text to All Notes
 • Links: right-click any link → Save link to All Notes
-• Pictures: right-click an image → Save image to All Notes (turn on "Allow saving images" in the clipper settings to keep the picture itself, not just its address)
+• Pictures: right-click an image → Save image to All Notes (turn on "Allow saving images" in the clipper settings to keep the picture itself)
 
 HOW IT WORKS
 • Press Alt+Shift+S (or right-click → More save options) to open the save window
